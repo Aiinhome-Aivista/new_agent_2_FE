@@ -23,6 +23,76 @@ export interface BaselineScopeItemsProps {
   onOpenScheduleModal?: (item: any) => void;
 }
 
+const getConfidencePercent = (item: any): number => {
+  const raw = item?.confidence ?? item?.confidence_score ?? item?.deadline_confidence;
+  if (typeof raw === "number" && !isNaN(raw)) {
+    return Math.round(raw > 1 ? raw : raw * 100);
+  }
+  if (typeof raw === "string") {
+    const parsed = parseFloat(raw);
+    if (!isNaN(parsed)) {
+      return Math.round(parsed > 1 ? parsed : parsed * 100);
+    }
+    const upper = raw.toUpperCase();
+    if (upper.includes("HIGH")) return 85;
+    if (upper.includes("MED")) return 75;
+    if (upper.includes("LOW")) return 60;
+  }
+  return 85;
+};
+
+const renderExtractionDetails = (item: any) => {
+  const quote = item.evidence_text || item.source_quotation || item.parsed_plan_assumptions?.source_quotation || item.raw_text;
+  const location = item.source_section || item.source_locator || item.parsed_plan_assumptions?.source_locator;
+  const reasoning = item.description || item.deadline_rationale || item.estimation_basis || item.parsed_plan_assumptions?.rationale;
+  const clause = item.scope_item_normalized || item.name || "Scope deliverable identified from contract schedule.";
+
+  return (
+    <div className="mt-3 space-y-3 p-3 bg-bg-card/60 rounded-lg border border-border-strong/40">
+      {quote && (
+        <div>
+          <h5 className="text-[10px] font-bold text-text-muted mb-1 uppercase tracking-wider flex items-center justify-between">
+            <span>Contract Evidence / Quote</span>
+            {location && (
+              <span className="font-mono text-[9px] text-cyan-400">
+                Location: {location}
+              </span>
+            )}
+          </h5>
+          <p className="text-xs text-text-secondary italic leading-relaxed">
+            {`"${quote}"`}
+          </p>
+        </div>
+      )}
+
+      {reasoning && (
+        <div>
+          <h5 className="text-[10px] font-bold text-text-muted mb-1 uppercase tracking-wider">
+            AI Reasoning / Scope Details
+          </h5>
+          <p className="text-xs text-text-secondary leading-relaxed">
+            {reasoning}
+          </p>
+        </div>
+      )}
+
+      <div>
+        <h5 className="text-[10px] font-bold text-text-muted mb-1 uppercase tracking-wider flex items-center justify-between">
+          <span>Identified Contract Clause</span>
+          {!quote && location && (
+            <span className="font-mono text-[9px] text-cyan-400">
+              Location: {location}
+            </span>
+          )}
+        </h5>
+        <p className="text-xs text-text-secondary font-serif italic">
+          {clause}
+        </p>
+      </div>
+    </div>
+  );
+};
+
 export const BaselineScopeItems: React.FC<BaselineScopeItemsProps> = ({
   user,
   project,
@@ -329,38 +399,7 @@ export const BaselineScopeItems: React.FC<BaselineScopeItemsProps> = ({
                               </span>
                               AI Extraction Details
                             </summary>
-                            <div className="mt-3 space-y-3 p-3 bg-bg-card/60 rounded-lg border border-border-strong/40">
-                              {item.description && (
-                                <div>
-                                  <h5 className="text-[10px] font-bold text-text-muted mb-1 uppercase tracking-wider">
-                                    AI Reasoning
-                                  </h5>
-                                  <p className="text-xs text-text-secondary italic leading-relaxed">
-                                    {item.description}
-                                  </p>
-                                </div>
-                              )}
-                              {item.evidence_text && (
-                                <div>
-                                  <h5 className="text-[10px] font-bold text-text-muted mb-1 uppercase tracking-wider">
-                                    Evidence
-                                  </h5>
-                                  <p className="text-xs text-text-secondary italic leading-relaxed">
-                                    {item.evidence_text}
-                                  </p>
-                                </div>
-                              )}
-                              {item.name && item.scope_item_normalized && (
-                                <div>
-                                  <h5 className="text-[10px] font-bold text-text-muted mb-1 uppercase tracking-wider">
-                                    Original Text
-                                  </h5>
-                                  <p className="text-xs text-text-secondary font-serif italic">
-                                    {item.name}
-                                  </p>
-                                </div>
-                              )}
-                            </div>
+                            {renderExtractionDetails(item)}
                           </details>
 
                           {item.status_change_tag && (
@@ -425,7 +464,7 @@ export const BaselineScopeItems: React.FC<BaselineScopeItemsProps> = ({
                               {item.scope_type}
                             </span>
                             <span className="text-text-muted font-medium">
-                              Confidence: {(item.confidence * 100).toFixed(0)}%
+                              Confidence: {getConfidencePercent(item)}%
                             </span>
                           </div>
                         </div>
@@ -520,38 +559,7 @@ export const BaselineScopeItems: React.FC<BaselineScopeItemsProps> = ({
                               </span>
                               AI Extraction Details
                             </summary>
-                            <div className="mt-3 space-y-3 p-3 bg-bg-card/60 rounded-lg border border-border-strong/40">
-                              {item.description && (
-                                <div>
-                                  <h5 className="text-[10px] font-bold text-text-muted mb-1 uppercase tracking-wider">
-                                    AI Reasoning
-                                  </h5>
-                                  <p className="text-xs text-text-secondary italic leading-relaxed">
-                                    {item.description}
-                                  </p>
-                                </div>
-                              )}
-                              {item.evidence_text && (
-                                <div>
-                                  <h5 className="text-[10px] font-bold text-text-muted mb-1 uppercase tracking-wider">
-                                    Evidence
-                                  </h5>
-                                  <p className="text-xs text-text-secondary italic leading-relaxed">
-                                    {item.evidence_text}
-                                  </p>
-                                </div>
-                              )}
-                              {item.name && item.scope_item_normalized && (
-                                <div>
-                                  <h5 className="text-[10px] font-bold text-text-muted mb-1 uppercase tracking-wider">
-                                    Original Text
-                                  </h5>
-                                  <p className="text-xs text-text-secondary font-serif italic">
-                                    {item.name}
-                                  </p>
-                                </div>
-                              )}
-                            </div>
+                            {renderExtractionDetails(item)}
                           </details>
 
                           {item.status_change_tag && (
@@ -603,7 +611,7 @@ export const BaselineScopeItems: React.FC<BaselineScopeItemsProps> = ({
                               {item.scope_type}
                             </span>
                             <span className="text-text-muted font-medium">
-                              Confidence: {(item.confidence * 100).toFixed(0)}%
+                              Confidence: {getConfidencePercent(item)}%
                             </span>
                           </div>
                         </div>

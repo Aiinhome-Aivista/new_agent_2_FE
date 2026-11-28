@@ -54,6 +54,8 @@ interface HitlConflict {
   earliest_milestone_date?: string | null;
   available_days?: number | null;
   gap_days?: number;
+  build_overrun_days?: number;
+  go_live_gap_days?: number;
   phase_breakdown?: { name: string; days: number; source: string }[];
   milestone_name?: string | null;
   severity?: "CRITICAL" | "WARNING" | null;
@@ -143,8 +145,14 @@ export const TimelineConflictResolver: React.FC<TimelineConflictResolverProps> =
 
   const phaseDays = conflict.phase_duration_days ?? 98;
   const availDays = conflict.available_days ?? 20;
-  const overrunDays = conflict.gap_days ?? 78;
   const breakdown = conflict.phase_breakdown ?? [];
+  const buildOverrunDays = conflict.build_overrun_days ?? (breakdown[0]?.days ? breakdown[0].days - availDays : 43);
+  const derivedDates = conflict.scenarios?.derived_dates;
+  const contractDates = conflict.scenarios?.contract_dates;
+  const goliveVariance = (derivedDates?.go_live && contractDates?.go_live)
+    ? Math.round((new Date(derivedDates.go_live).getTime() - new Date(contractDates.go_live).getTime()) / (1000 * 3600 * 24))
+    : (conflict.go_live_gap_days ?? 29);
+  const overrunDays = conflict.gap_days ?? buildOverrunDays;
 
   // Scenarios with fallbacks
   const scA: Scenario = conflict.scenarios?.scenario_a ?? {
@@ -172,7 +180,7 @@ export const TimelineConflictResolver: React.FC<TimelineConflictResolverProps> =
   const scB: Scenario = conflict.scenarios?.scenario_b ?? {
     key: "DURATION_ANCHORED",
     title: "Option B: Enforce Phase Durations (Duration-Anchored)",
-    badge: "Recommended",
+    badge: "Duration-Anchored",
     badge_color: "emerald",
     approach:
       "Stated phase durations (9w build, 3w UAT, 2w Hypercare) are enforced. Team of 5 developers delivers scope at standard velocity. Contract billing records remain immutable; contract amendment is recommended.",
@@ -214,9 +222,6 @@ export const TimelineConflictResolver: React.FC<TimelineConflictResolverProps> =
       "Original contract dates remain active for alerting. Deliverables exceeding milestone date will raise immediate high-priority milestone alerts.",
   };
 
-  const derivedDates = conflict.scenarios?.derived_dates;
-  const contractDates = conflict.scenarios?.contract_dates;
-
   return (
     <div className="w-full rounded-2xl border border-red-500/40 bg-gradient-to-b from-red-500/10 via-bg-card/90 to-bg-card overflow-hidden shadow-2xl space-y-0">
       {/* Header */}
@@ -243,7 +248,7 @@ export const TimelineConflictResolver: React.FC<TimelineConflictResolverProps> =
             Tolerance: <span className="text-text-primary font-bold">3 days</span>
           </span>
           <span className="px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500/40 text-red-300 font-bold">
-            Variance: +{overrunDays}d
+            Build Overrun: +{buildOverrunDays}d
           </span>
         </div>
       </div>
@@ -389,7 +394,7 @@ export const TimelineConflictResolver: React.FC<TimelineConflictResolverProps> =
               </button>
             </div>
 
-            {/* Option B: Duration-Anchored (Recommended) */}
+            {/* Option B: Duration-Anchored */}
             <div className="flex flex-col justify-between rounded-xl border border-emerald-500/40 bg-bg-card/80 p-5 space-y-4 hover:border-emerald-500/60 transition-all shadow-md relative overflow-hidden">
               <div className="absolute top-0 right-0 transform translate-x-2 -translate-y-2 w-16 h-16 bg-emerald-500/10 rounded-full blur-xl pointer-events-none" />
 
@@ -415,7 +420,7 @@ export const TimelineConflictResolver: React.FC<TimelineConflictResolverProps> =
                       <Users className="w-3.5 h-3.5" /> Capacity Feasibility:
                     </span>
                     <span className="font-bold text-emerald-200">
-                      5 Developers Feasible (0 Shortfall)
+                      {scB.capacity.headcount_available} Developers {scB.capacity.feasibility === "FEASIBLE" ? "Feasible" : scB.capacity.feasibility} ({scB.capacity.shortfall_dev_weeks || 0} Shortfall)
                     </span>
                   </div>
                   <div className="grid grid-cols-3 gap-2 text-center text-xs">
@@ -429,11 +434,11 @@ export const TimelineConflictResolver: React.FC<TimelineConflictResolverProps> =
                     </div>
                     <div className="bg-emerald-500/20 rounded p-1.5 border border-emerald-500/40">
                       <p className="text-[10px] text-emerald-300">Shortfall</p>
-                      <p className="font-bold text-emerald-200">0.0 dev-wks</p>
+                      <p className="font-bold text-emerald-200">{scB.capacity.shortfall_dev_weeks || 0} dev-wks</p>
                     </div>
                   </div>
                   <p className="text-[11px] text-emerald-300/90 leading-tight">
-                    Standard team velocity over stated 9 weeks build + 3 weeks UAT cleanly delivers the entire committed scope.
+                    {scB.capacity.capacity_warning || "Standard team velocity delivers committed scope."}
                   </p>
                 </div>
 
@@ -460,7 +465,7 @@ export const TimelineConflictResolver: React.FC<TimelineConflictResolverProps> =
                 ) : (
                   <>
                     <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Select Option B (Duration-Anchored — Recommended)</span>
+                    <span>Select Option B (Duration-Anchored)</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </>
                 )}

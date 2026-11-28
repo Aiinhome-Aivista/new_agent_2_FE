@@ -43,6 +43,24 @@ import {
 } from "lucide-react";
 import { BASELINE_STEPS as baselineSteps, mapStageToBaselineStepIndex } from "../constants/pipelineSteps";
 
+const getConfidencePercent = (item: any): number => {
+  const raw = item?.confidence ?? item?.confidence_score ?? item?.deadline_confidence;
+  if (typeof raw === "number" && !isNaN(raw)) {
+    return Math.round(raw > 1 ? raw : raw * 100);
+  }
+  if (typeof raw === "string") {
+    const parsed = parseFloat(raw);
+    if (!isNaN(parsed)) {
+      return Math.round(parsed > 1 ? parsed : parsed * 100);
+    }
+    const upper = raw.toUpperCase();
+    if (upper.includes("HIGH")) return 85;
+    if (upper.includes("MED")) return 75;
+    if (upper.includes("LOW")) return 60;
+  }
+  return 85;
+};
+
 export const BaselineReviewPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const {
@@ -898,12 +916,12 @@ export const BaselineReviewPage: React.FC = () => {
                   (item: any) => `
           <div class="item-card">
             <div class="item-title">${item.scope_item_normalized || item.name}</div>
-            <div class="item-desc"><strong>Original Text:</strong> "${item.name}"</div>
-            <div class="item-desc"><strong>Reasoning:</strong> ${item.description}</div>
-            ${item.evidence_text ? `<div class="evidence"><strong>Evidence:</strong> "${item.evidence_text}"</div>` : ""}
+            <div class="item-desc"><strong>Original Text:</strong> "${item.source_quotation || item.name}"</div>
+            <div class="item-desc"><strong>Reasoning:</strong> ${item.description || item.deadline_rationale || "Extracted contractual scope deliverable"}</div>
+            ${(item.evidence_text || item.source_quotation) ? `<div class="evidence"><strong>Evidence:</strong> "${item.evidence_text || item.source_quotation}"</div>` : ""}
             <div class="meta">
               <span class="in-scope-badge">IN SCOPE</span> &bull; 
-              <strong>Confidence:</strong> ${(item.confidence * 100).toFixed(0)}%
+              <strong>Confidence:</strong> ${getConfidencePercent(item)}%
             </div>
           </div>
         `,
@@ -920,12 +938,12 @@ export const BaselineReviewPage: React.FC = () => {
                   (item: any) => `
           <div class="item-card">
             <div class="item-title">${item.scope_item_normalized || item.name}</div>
-            <div class="item-desc"><strong>Original Text:</strong> "${item.name}"</div>
-            <div class="item-desc"><strong>Reasoning:</strong> ${item.description}</div>
-            ${item.evidence_text ? `<div class="evidence"><strong>Evidence:</strong> "${item.evidence_text}"</div>` : ""}
+            <div class="item-desc"><strong>Original Text:</strong> "${item.source_quotation || item.name}"</div>
+            <div class="item-desc"><strong>Reasoning:</strong> ${item.description || item.deadline_rationale || "Contractual exclusion / out-of-scope clause"}</div>
+            ${(item.evidence_text || item.source_quotation) ? `<div class="evidence"><strong>Evidence:</strong> "${item.evidence_text || item.source_quotation}"</div>` : ""}
             <div class="meta">
               <span class="${item.scope_type === "OUT_OF_SCOPE" ? "out-scope-badge" : "other-badge"}">${item.scope_type}</span> &bull; 
-              <strong>Confidence:</strong> ${(item.confidence * 100).toFixed(0)}%
+              <strong>Confidence:</strong> ${getConfidencePercent(item)}%
             </div>
           </div>
         `,
@@ -1016,12 +1034,12 @@ export const BaselineReviewPage: React.FC = () => {
                         (item: any) => `
                 <div class="item-card">
                   <div class="item-title">${item.scope_item_normalized || item.name}</div>
-                  <div class="item-desc"><strong>Original Text:</strong> "${item.name}"</div>
-                  <div class="item-desc"><strong>Reasoning:</strong> ${item.description}</div>
-                  ${item.evidence_text ? `<div class="evidence"><strong>Evidence:</strong> "${item.evidence_text}"</div>` : ""}
+                  <div class="item-desc"><strong>Original Text:</strong> "${item.source_quotation || item.name}"</div>
+                  <div class="item-desc"><strong>Reasoning:</strong> ${item.description || item.deadline_rationale || "Extracted contractual scope deliverable"}</div>
+                  ${(item.evidence_text || item.source_quotation) ? `<div class="evidence"><strong>Evidence:</strong> "${item.evidence_text || item.source_quotation}"</div>` : ""}
                   <div class="meta">
                     <span class="badge-in">IN SCOPE</span>
-                    <span>Confidence: ${(item.confidence * 100).toFixed(0)}%</span>
+                    <span>Confidence: ${getConfidencePercent(item)}%</span>
                   </div>
                 </div>
               `,
@@ -1040,12 +1058,12 @@ export const BaselineReviewPage: React.FC = () => {
                         (item: any) => `
                 <div class="item-card">
                   <div class="item-title">${item.scope_item_normalized || item.name}</div>
-                  <div class="item-desc"><strong>Original Text:</strong> "${item.name}"</div>
-                  <div class="item-desc"><strong>Reasoning:</strong> ${item.description}</div>
-                  ${item.evidence_text ? `<div class="evidence"><strong>Evidence:</strong> "${item.evidence_text}"</div>` : ""}
+                  <div class="item-desc"><strong>Original Text:</strong> "${item.source_quotation || item.name}"</div>
+                  <div class="item-desc"><strong>Reasoning:</strong> ${item.description || item.deadline_rationale || "Contractual exclusion / out-of-scope clause"}</div>
+                  ${(item.evidence_text || item.source_quotation) ? `<div class="evidence"><strong>Evidence:</strong> "${item.evidence_text || item.source_quotation}"</div>` : ""}
                   <div class="meta">
                     <span class="${item.scope_type === "OUT_OF_SCOPE" ? "badge-out" : "badge-other"}">${item.scope_type}</span>
-                    <span>Confidence: ${(item.confidence * 100).toFixed(0)}%</span>
+                    <span>Confidence: ${getConfidencePercent(item)}%</span>
                   </div>
                 </div>
               `,
@@ -1450,12 +1468,14 @@ export const BaselineReviewPage: React.FC = () => {
                   onResolved={async () => {
                     // Reload baseline data after resolution
                     try {
-                      const [baselineRes, projectRes] = await Promise.all([
+                      const [baselineRes, projectRes, finalRes] = await Promise.all([
                         apiClient.get(API_ENDPOINTS.BASELINE.LIST(id!)).catch(() => ({ data: { success: false } })),
                         apiClient.get(API_ENDPOINTS.PROJECTS.DETAIL(id!)).catch(() => ({ data: { success: false } })),
+                        apiClient.get(API_ENDPOINTS.BASELINE.FINAL_BASELINE(id!)).catch(() => ({ data: { success: false } })),
                       ]);
                       if (baselineRes.data?.success) setBaseline(baselineRes.data.data);
                       if (projectRes.data?.success) setProject(projectRes.data.data);
+                      if (finalRes.data?.success) setFinalArtifact(finalRes.data.data);
                       showNotification("Timeline conflict resolved — baseline is now ready for approval.", "success");
                     } catch {/* silent */}
                   }}

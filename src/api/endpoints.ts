@@ -41,6 +41,7 @@ export const API_ENDPOINTS = {
     EXTRACT: (projectId: string | number, docId: string | number) => `/projects/${projectId}/baseline/extract?document_id=${docId}`,
     STEP10_ANALYSIS: (projectId: string | number) => `/projects/${projectId}/baseline/step10-analysis`,
     FINAL_BASELINE: (projectId: string | number, docId?: string | number) => docId ? `/projects/${projectId}/documents/${docId}/baseline/final` : `/projects/${projectId}/baseline/final`,
+    REGISTERS: (projectId: string | number, tab: string) => `/projects/${projectId}/baseline/registers?tab=${tab}`,
     PERSIST_DRAFT: (projectId: string | number, docId?: string | number) => docId ? `/projects/${projectId}/baseline/persist-draft?document_id=${docId}` : `/projects/${projectId}/baseline/persist-draft`,
     HITL_RESOLVE: (projectId: string | number) => `/projects/${projectId}/baseline/hitl-resolve`,
   },

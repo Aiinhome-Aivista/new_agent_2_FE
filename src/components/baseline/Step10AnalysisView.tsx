@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import apiClient from "../../api/apiClient";
 import { API_ENDPOINTS } from "../../api/endpoints";
-import { TimelineConflictResolver } from "./TimelineConflictResolver";
 import {
   FileText,
   ShieldAlert,
@@ -436,16 +435,6 @@ export const Step10AnalysisView: React.FC<Step10AnalysisViewProps> = ({
         </div>
       )}
 
-      {/* HITL: Timeline Contradiction Resolution Card */}
-      {artifact?.hitl_conflict?.has_contradiction && !artifact?.hitl_conflict?.resolution && (
-        <div className="mb-4">
-          <TimelineConflictResolver
-            projectId={projectId}
-            conflict={artifact.hitl_conflict}
-            onResolved={fetchFinalBaseline}
-          />
-        </div>
-      )}
 
       {/* Provisional Action Banner */}
       {isProvisional && pendingReviewItems.length > 0 && (
