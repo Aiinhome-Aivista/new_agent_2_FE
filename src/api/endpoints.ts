@@ -58,6 +58,8 @@ export const API_ENDPOINTS = {
     LIFECYCLE: (projectId: string | number) => `/projects/${projectId}/tracker/lifecycle`,
     SNAPSHOTS: (projectId: string | number) => `/projects/${projectId}/tracker/snapshots`,
     COMPLETE_PROJECT: (projectId: string | number) => `/projects/${projectId}/tracker/complete-project`,
+    HITL_CHECKPOINTS: (projectId: string | number) => `/projects/${projectId}/tracker/hitl/checkpoints`,
+    HITL_DECIDE: (projectId: string | number, checkpointId: string) => `/projects/${projectId}/tracker/hitl/${checkpointId}/decide`,
   },
   MONITORING: {
     PROGRESS: (projectId: string | number) => `/projects/${projectId}/monitoring/progress`,

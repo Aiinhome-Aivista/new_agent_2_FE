@@ -528,6 +528,8 @@ export const TrackerPage: React.FC = () => {
   const [project, setProject] = useState<any>(null);
   const [documents, setDocuments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hitlCheckpoints, setHitlCheckpoints] = useState<any[]>([]);
+  const [isProcessingHitl, setIsProcessingHitl] = useState<string | null>(null);
   const [showScoringRules, setShowScoringRules] = useState(false);
   const [trackerMainView, setTrackerMainView] = useState<"QUEUE" | "LIFECYCLE">("QUEUE");
   const [activeTab, setActiveTab] = useState<"ACTIVE" | "RESOLVED">("ACTIVE");
@@ -537,6 +539,9 @@ export const TrackerPage: React.FC = () => {
 
   const activeItems = items.filter((item: any) => item.status !== "RESOLVED");
   const resolvedItems = items.filter((item: any) => item.status === "RESOLVED");
+  const pendingCheckpoints = useMemo(() => {
+    return hitlCheckpoints.filter((cp: any) => cp.status === "PENDING_REVIEW");
+  }, [hitlCheckpoints]);
 
   const activeTopPriority = useMemo(() => {
     if (activeItems.length === 0) return null;
@@ -627,10 +632,11 @@ export const TrackerPage: React.FC = () => {
 
   const fetchTrackerAndProject = async () => {
     try {
-      const [trackerRes, projectRes, docsRes] = await Promise.all([
+      const [trackerRes, projectRes, docsRes, hitlRes] = await Promise.all([
         apiClient.get(API_ENDPOINTS.TRACKER.LIST(id!)).catch(() => ({ data: { success: false, data: [] } })),
         apiClient.get(API_ENDPOINTS.PROJECTS.DETAIL(id!)).catch(() => ({ data: { success: false } })),
         apiClient.get(API_ENDPOINTS.DOCUMENTS.LIST(id!)).catch(() => ({ data: { success: false, data: [] } })),
+        apiClient.get(API_ENDPOINTS.TRACKER.HITL_CHECKPOINTS(id!)).catch(() => ({ data: { success: false, data: [] } })),
       ]);
       if (trackerRes.data?.success) {
         setItems(trackerRes.data.data || []);
@@ -640,10 +646,29 @@ export const TrackerPage: React.FC = () => {
       }
       if (projectRes.data?.success) setProject(projectRes.data.data);
       if (docsRes.data?.success) setDocuments(docsRes.data.data || []);
+      if (hitlRes.data?.success) setHitlCheckpoints(hitlRes.data.data || []);
     } catch (error) {
       console.error("Failed to fetch tracker items or project details:", error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleHitlDecision = async (checkpointId: string, decision: "APPROVED" | "REJECTED") => {
+    try {
+      setIsProcessingHitl(checkpointId);
+      const res = await apiClient.post(API_ENDPOINTS.TRACKER.HITL_DECIDE(id!, checkpointId), {
+        decision,
+        comments: decision === "APPROVED" ? "Approved by Engagement Manager" : "Rejected & alert suppressed by Engagement Manager"
+      });
+      if (res.data?.success) {
+        toast.success(decision === "APPROVED" ? "Scope alert approved and client notification dispatched." : "Scope alert suppressed.");
+        await fetchTrackerAndProject();
+      }
+    } catch (e: any) {
+      toast.error(e?.response?.data?.detail || "Failed to process approval decision.");
+    } finally {
+      setIsProcessingHitl(null);
     }
   };
 
@@ -1600,6 +1625,19 @@ export const TrackerPage: React.FC = () => {
                 </span>
               </div>
             )}
+            {(item.critic_agreed != null || item.reflexion_revisions != null) && (
+              <div className="col-span-2 mt-1">
+                <p className="text-[9px] font-bold text-slate-400 dark:text-gray-600 uppercase tracking-widest mb-1">
+                  Actor-Critic Verification
+                </p>
+                <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px]">
+                  <CheckCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span>
+                    <strong>Consensus Verified</strong> ({item.reflexion_revisions || 0} revisions) &middot; Baseline Grounded
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -2476,6 +2514,65 @@ export const TrackerPage: React.FC = () => {
           >
             {/* ════ LEFT PANEL: Risk List + Tabs ════ */}
             <div className="flex flex-col border-b lg:border-b-0 lg:border-r border-border-subtle overflow-hidden w-full lg:w-[420px] lg:min-w-[340px] lg:max-w-[480px] h-[480px] lg:h-full max-h-[60vh] lg:max-h-full shrink-0 min-h-0">
+              {/* HITL Scope Addition Review Gate */}
+              {pendingCheckpoints.length > 0 && (
+                <div className="mx-4 mt-4 p-3.5 bg-gradient-to-r from-amber-500/15 to-orange-500/10 border-2 border-amber-500/40 rounded-xl flex-shrink-0 shadow-lg shadow-amber-500/5 animate-fadeIn">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-500 animate-pulse" />
+                      <span className="text-[10px] font-black text-amber-800 dark:text-amber-300 uppercase tracking-wider">
+                        Pending Review Gate ({pendingCheckpoints.length})
+                      </span>
+                    </div>
+                    <span className="text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                      Approval Blocker
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-text-muted mb-2.5 leading-relaxed">
+                    High-risk scope addition requiring Engagement Manager sign-off before client alert emails are dispatched.
+                  </p>
+                  <div className="space-y-2 max-h-[220px] overflow-y-auto custom-scrollbar pr-1">
+                    {pendingCheckpoints.map((cp: any) => (
+                      <div key={cp.checkpoint_id} className="p-2.5 bg-slate-50 dark:bg-bg-card/90 rounded-lg border border-amber-500/20">
+                        <div className="flex items-start justify-between gap-1.5 mb-1">
+                          <p className="text-[11px] font-bold text-text-primary leading-tight">
+                            {cp.item_name}
+                          </p>
+                          <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-rose-500/10 text-rose-500 border border-rose-500/20 shrink-0 font-bold">
+                            Score: {cp.risk_score}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-text-muted line-clamp-2 leading-relaxed mb-2">
+                          {cp.reasoning}
+                        </p>
+                        <div className="flex items-center gap-2 pt-1.5 border-t border-border-subtle/40">
+                          <button
+                            onClick={() => handleHitlDecision(cp.checkpoint_id, "APPROVED")}
+                            disabled={isProcessingHitl === cp.checkpoint_id}
+                            className="flex-1 py-1 px-2 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white rounded text-[10px] font-bold transition-all text-center cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1 shadow-sm"
+                          >
+                            {isProcessingHitl === cp.checkpoint_id ? (
+                              <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="w-2.5 h-2.5" />
+                            )}
+                            <span>Approve Alert</span>
+                          </button>
+                          <button
+                            onClick={() => handleHitlDecision(cp.checkpoint_id, "REJECTED")}
+                            disabled={isProcessingHitl === cp.checkpoint_id}
+                            className="flex-1 py-1 px-2 bg-slate-200 hover:bg-slate-300 dark:bg-gray-800 dark:hover:bg-gray-700 text-slate-700 dark:text-gray-300 rounded text-[10px] font-bold transition-all text-center cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                            <span>Reject & Suppress</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* AI Priority Banner */}
               {activeTopPriority && (
                 <div className="mx-4 mt-4 p-3 bg-gradient-to-r from-cyan-50 to-blue-50 dark:from-cyan-950/50 dark:to-blue-900/30 border border-cyan-200 dark:border-cyan-500/25 rounded-xl flex-shrink-0 relative overflow-hidden group">

@@ -76,11 +76,6 @@ export const ProjectDashboardPage: React.FC = () => {
   );
   const [documentTypes, setDocumentTypes] = useState<any[]>([]);
 
-  // Reference documentTypes to satisfy TS compiler unused variable check
-  if (false && documentTypes.length) {
-    console.log(documentTypes);
-  }
-
   const [uploading, setUploading] = useState(false);
 
   const [showCustomModal, setShowCustomModal] = useState(false);
