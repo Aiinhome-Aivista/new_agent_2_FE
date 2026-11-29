@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useMemo } from "react";
+import React, { useEffect, useState, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import apiClient from "../api/apiClient";
@@ -9,6 +9,7 @@ import { useDocumentProgress } from "../context/DocumentProgressContext";
 import { BaselineModals } from "../components/baseline/BaselineModals";
 import { BaselineTimeline } from "../components/baseline/BaselineTimeline";
 import { BaselineScopeItems } from "../components/baseline/BaselineScopeItems";
+import { BaselineCommitments } from "../components/baseline/BaselineCommitments";
 import { Step10AnalysisView } from "../components/baseline/Step10AnalysisView";
 import { TimelineConflictResolver } from "../components/baseline/TimelineConflictResolver";
 
@@ -181,48 +182,49 @@ export const BaselineReviewPage: React.FC = () => {
     }
   }, [evaluationProgress?.status]);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [baselineRes, projectRes, versionsRes, docsRes, finalRes] = await Promise.all([
-          apiClient.get(API_ENDPOINTS.BASELINE.LIST(id!)).catch(() => ({ data: { success: false } })),
-          apiClient.get(API_ENDPOINTS.PROJECTS.DETAIL(id!)).catch(() => ({ data: { success: false } })),
-          apiClient.get(API_ENDPOINTS.BASELINE.VERSIONS(id!)).catch(() => ({ data: { success: false } })),
-          apiClient.get(API_ENDPOINTS.DOCUMENTS.LIST(id!)).catch(() => ({ data: { success: false } })),
-          apiClient.get(API_ENDPOINTS.BASELINE.FINAL_BASELINE(id!)).catch(() => ({ data: { success: false } })),
-        ]);
-        if (baselineRes.data?.success) {
-          setBaseline(baselineRes.data.data);
-        }
-        if (projectRes.data?.success) {
-          setProject(projectRes.data.data);
-        }
-        if (versionsRes.data?.success) {
-          setVersions(versionsRes.data.data);
-        }
-        if (docsRes.data?.success) {
-          setDocuments(docsRes.data.data || []);
-        }
-        if (finalRes.data?.success && finalRes.data?.data) {
-          setFinalArtifact(finalRes.data.data);
-          const hasDbItems = baselineRes.data?.data && (
-            (baselineRes.data.data.scope_items && baselineRes.data.data.scope_items.length > 0) ||
-            (baselineRes.data.data.deliverables && baselineRes.data.data.deliverables.length > 0)
-          );
-          if (!hasDbItems) {
-            setBaselineMainView("STEP10_ANALYSIS");
-          }
-        }
-      } catch (error) {
-        console.error(
-          "Failed to fetch baseline, project details, or versions history",
-        );
-      } finally {
-        setLoading(false);
+  const fetchData = useCallback(async () => {
+    try {
+      const [baselineRes, projectRes, versionsRes, docsRes, finalRes] = await Promise.all([
+        apiClient.get(API_ENDPOINTS.BASELINE.LIST(id!)).catch(() => ({ data: { success: false } })),
+        apiClient.get(API_ENDPOINTS.PROJECTS.DETAIL(id!)).catch(() => ({ data: { success: false } })),
+        apiClient.get(API_ENDPOINTS.BASELINE.VERSIONS(id!)).catch(() => ({ data: { success: false } })),
+        apiClient.get(API_ENDPOINTS.DOCUMENTS.LIST(id!)).catch(() => ({ data: { success: false } })),
+        apiClient.get(API_ENDPOINTS.BASELINE.FINAL_BASELINE(id!)).catch(() => ({ data: { success: false } })),
+      ]);
+      if (baselineRes.data?.success) {
+        setBaseline(baselineRes.data.data);
       }
-    };
-    fetchData();
+      if (projectRes.data?.success) {
+        setProject(projectRes.data.data);
+      }
+      if (versionsRes.data?.success) {
+        setVersions(versionsRes.data.data);
+      }
+      if (docsRes.data?.success) {
+        setDocuments(docsRes.data.data || []);
+      }
+      if (finalRes.data?.success && finalRes.data?.data) {
+        setFinalArtifact(finalRes.data.data);
+        const hasDbItems = baselineRes.data?.data && (
+          (baselineRes.data.data.scope_items && baselineRes.data.data.scope_items.length > 0) ||
+          (baselineRes.data.data.deliverables && baselineRes.data.data.deliverables.length > 0)
+        );
+        if (!hasDbItems) {
+          setBaselineMainView("STEP10_ANALYSIS");
+        }
+      }
+    } catch (error) {
+      console.error(
+        "Failed to fetch baseline, project details, or versions history",
+      );
+    } finally {
+      setLoading(false);
+    }
   }, [id]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
   const timelineContainerRef = useRef<HTMLDivElement>(null);
 
   const [notification, setNotification] = useState<{
@@ -1526,6 +1528,12 @@ export const BaselineReviewPage: React.FC = () => {
               <>
                 <div className="mb-8 border-b border-border-subtle"></div>
 
+                {/* Contractual Commitments, Governance Cadences & SLAs */}
+                <BaselineCommitments
+                  commitments={baseline?.commitments}
+                  scopeItems={baseline?.scope_items}
+                />
+
                 <BaselineTimeline
               timelineItems={timelineItems}
               recurringGroups={recurringGroups}
@@ -1563,6 +1571,7 @@ export const BaselineReviewPage: React.FC = () => {
               governanceObligations={governanceObligations}
               setDeletingItemId={setDeletingItemId}
               onOpenScheduleModal={handleOpenScheduleModal}
+              onRefreshBaseline={fetchData}
             />
             {/* Baseline Version History */}
             {versions && versions.length > 0 && (

@@ -1,5 +1,7 @@
-import React from "react";
-import { Plus, Download, Search, Info, Edit, Trash2, MapPin, ExternalLink, ShieldAlert, ArrowRight, CornerDownRight, CheckCircle2, FileText, AlertTriangle, Clock } from "lucide-react";
+import React, { useState } from "react";
+import { Plus, Download, Search, Info, Edit, Trash2, MapPin, ExternalLink, ShieldAlert, ArrowRight, CornerDownRight, CheckCircle2, FileText, AlertTriangle, Clock, XCircle, CheckCheck } from "lucide-react";
+import apiClient from "../../api/apiClient";
+import { API_ENDPOINTS } from "../../api/endpoints";
 
 export interface BaselineScopeItemsProps {
   user: any;
@@ -21,6 +23,7 @@ export interface BaselineScopeItemsProps {
   governanceObligations?: any[];
   setDeletingItemId: (id: number | null) => void;
   onOpenScheduleModal?: (item: any) => void;
+  onRefreshBaseline?: () => void;
 }
 
 const getConfidencePercent = (item: any): number => {
@@ -113,8 +116,41 @@ export const BaselineScopeItems: React.FC<BaselineScopeItemsProps> = ({
   governanceObligations = [],
   setDeletingItemId,
   onOpenScheduleModal = () => {},
+  onRefreshBaseline,
 }) => {
-  const [showContextualSection, setShowContextualSection] = React.useState(false);
+  const [showContextualSection, setShowContextualSection] = useState(false);
+  const [resolvingId, setResolvingId] = useState<number | null>(null);
+  const [resolvingAll, setResolvingAll] = useState(false);
+
+  const handleResolveItem = async (itemId: number, action: "EXCLUDE" | "ACCEPT" | "DELETE") => {
+    if (!project?.id) return;
+    setResolvingId(itemId);
+    try {
+      const res = await apiClient.patch(API_ENDPOINTS.BASELINE.ITEM_REVIEW(project.id, itemId), { action });
+      if (res.data.success && onRefreshBaseline) {
+        onRefreshBaseline();
+      }
+    } catch (err) {
+      console.error("Failed to resolve review item:", err);
+    } finally {
+      setResolvingId(null);
+    }
+  };
+
+  const handleResolveAll = async (action: "EXCLUDE" | "ACCEPT" = "EXCLUDE") => {
+    if (!project?.id) return;
+    setResolvingAll(true);
+    try {
+      const res = await apiClient.post(API_ENDPOINTS.BASELINE.RESOLVE_ALL_REVIEW(project.id, action));
+      if (res.data.success && onRefreshBaseline) {
+        onRefreshBaseline();
+      }
+    } catch (err) {
+      console.error("Failed to resolve all review items:", err);
+    } finally {
+      setResolvingAll(false);
+    }
+  };
   return (
     <>
             <div className="mb-12 border-b border-border-subtle"></div>
@@ -197,45 +233,97 @@ export const BaselineScopeItems: React.FC<BaselineScopeItemsProps> = ({
                       </p>
                     </div>
                   </div>
-                  <span className="px-3 py-1 text-xs font-semibold bg-amber-500/20 text-amber-300 rounded-full border border-amber-500/40">
-                    {pendingReviewItems.length} Pending
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {(user?.role === "ADMIN" || user?.role === "ENGAGEMENT_MANAGER") && (
+                      <button
+                        onClick={() => handleResolveAll("EXCLUDE")}
+                        disabled={resolvingAll}
+                        className="px-3 py-1 text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 rounded-lg border border-amber-500/40 transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm disabled:opacity-50"
+                        title="Resolve all pending review items as Out of Scope / Legal clauses to unblock baseline approval"
+                      >
+                        <CheckCheck className="w-3.5 h-3.5 text-amber-300" />
+                        {resolvingAll ? "Resolving..." : "Exclude All as Legal Terms"}
+                      </button>
+                    )}
+                    <span className="px-3 py-1 text-xs font-semibold bg-amber-500/20 text-amber-300 rounded-full border border-amber-500/40">
+                      {pendingReviewItems.length} Pending
+                    </span>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {pendingReviewItems.map((item: any, idx: number) => (
-                    <div
-                      key={item.candidate_id || item.id || idx}
-                      className="p-4 bg-bg-card/70 border border-amber-500/30 rounded-xl flex flex-col justify-between shadow-sm"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                            {item.candidate_id || `item_${idx}`}
-                          </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-400">
-                            PENDING_REVIEW
-                          </span>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {pendingReviewItems.map((item: any, idx: number) => {
+                    const itemId = item.id;
+                    const isBusy = resolvingId === itemId || resolvingAll;
+                    return (
+                      <div
+                        key={item.candidate_id || item.id || idx}
+                        className="p-4 bg-bg-card/70 border border-amber-500/30 rounded-xl flex flex-col justify-between shadow-sm"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-2">
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                              {item.candidate_id || `item_${idx}`}
+                            </span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-400">
+                              PENDING_REVIEW
+                            </span>
+                          </div>
+                          <h4 className="font-bold text-sm text-text-primary mb-2">
+                            {item.name || item.scope_item_normalized}
+                          </h4>
+                          <div className="p-2.5 bg-amber-500/5 border border-amber-500/20 rounded-lg text-xs text-amber-200/90 mb-3 italic">
+                            <span className="font-bold not-italic text-[10px] block uppercase text-amber-400 mb-0.5">Review Reason</span>
+                            {item.review_reason || item.description || "Contractual ambiguity requires EM/Legal clarification"}
+                          </div>
+                          {item.source_quotation && (
+                            <p className="text-[11px] text-text-muted italic line-clamp-2">
+                              "{item.source_quotation}"
+                            </p>
+                          )}
                         </div>
-                        <h4 className="font-bold text-sm text-text-primary mb-2">
-                          {item.name || item.scope_item_normalized}
-                        </h4>
-                        <div className="p-2.5 bg-amber-500/5 border border-amber-500/20 rounded-lg text-xs text-amber-200/90 mb-3 italic">
-                          <span className="font-bold not-italic text-[10px] block uppercase text-amber-400 mb-0.5">Review Reason</span>
-                          {item.review_reason || item.description || "Contractual ambiguity requires EM/Legal clarification"}
+                        <div>
+                          <div className="mt-3 pt-2 border-t border-border-subtle/50 text-[10px] text-text-muted flex justify-between">
+                            <span>Locator: {item.source_locator || "N/A"}</span>
+                            <span>Scope: UNCERTAIN</span>
+                          </div>
+
+                          {(user?.role === "ADMIN" || user?.role === "ENGAGEMENT_MANAGER") && itemId && (
+                            <div className="mt-3 pt-2.5 border-t border-amber-500/20 flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  onClick={() => handleResolveItem(itemId, "EXCLUDE")}
+                                  disabled={isBusy}
+                                  className="px-2.5 py-1 text-[11px] font-semibold rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                  title="Exclude from project build scope (classified as legal clause / out of scope)"
+                                >
+                                  <XCircle className="w-3 h-3 text-amber-400" />
+                                  Exclude (Legal)
+                                </button>
+                                <button
+                                  onClick={() => handleResolveItem(itemId, "ACCEPT")}
+                                  disabled={isBusy}
+                                  className="px-2.5 py-1 text-[11px] font-semibold rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                  title="Accept as active in-scope deliverable"
+                                >
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                                  Accept (In Scope)
+                                </button>
+                              </div>
+                              <button
+                                onClick={() => handleResolveItem(itemId, "DELETE")}
+                                disabled={isBusy}
+                                className="p-1 text-text-muted hover:text-red-400 rounded hover:bg-red-500/10 transition-colors cursor-pointer disabled:opacity-50"
+                                title="Delete this item completely"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
                         </div>
-                        {item.source_quotation && (
-                          <p className="text-[11px] text-text-muted italic line-clamp-2">
-                            "{item.source_quotation}"
-                          </p>
-                        )}
                       </div>
-                      <div className="mt-3 pt-2 border-t border-border-subtle/50 text-[10px] text-text-muted flex justify-between">
-                        <span>Locator: {item.source_locator || "N/A"}</span>
-                        <span>Scope: UNCERTAIN</span>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
