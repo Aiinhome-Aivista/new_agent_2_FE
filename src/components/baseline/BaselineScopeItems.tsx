@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Plus, Download, Search, Info, Edit, Trash2, MapPin, ExternalLink, ShieldAlert, ArrowRight, CornerDownRight, CheckCircle2, FileText, AlertTriangle, Clock, XCircle, CheckCheck } from "lucide-react";
+import { Plus, Download, Search, Info, Edit, Trash2, MapPin, ExternalLink, ShieldAlert, ArrowRight, CornerDownRight, CheckCircle2, FileText, AlertTriangle, Clock, XCircle, CheckCheck, X, ChevronDown, ChevronUp } from "lucide-react";
 import apiClient from "../../api/apiClient";
 import { API_ENDPOINTS } from "../../api/endpoints";
 
@@ -119,6 +119,8 @@ export const BaselineScopeItems: React.FC<BaselineScopeItemsProps> = ({
   onRefreshBaseline,
 }) => {
   const [showContextualSection, setShowContextualSection] = useState(false);
+  const [contextSearch, setContextSearch] = useState("");
+  const [contextTab, setContextTab] = useState<"ALL" | "GOVERNANCE" | "CONTEXTUAL">("ALL");
   const [resolvingId, setResolvingId] = useState<number | null>(null);
   const [resolvingAll, setResolvingAll] = useState(false);
 
@@ -236,16 +238,17 @@ export const BaselineScopeItems: React.FC<BaselineScopeItemsProps> = ({
                   <div className="flex items-center gap-2">
                     {(user?.role === "ADMIN" || user?.role === "ENGAGEMENT_MANAGER") && (
                       <button
+                        type="button"
                         onClick={() => handleResolveAll("EXCLUDE")}
                         disabled={resolvingAll}
-                        className="px-3 py-1 text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 rounded-lg border border-amber-500/40 transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm disabled:opacity-50"
+                        className="px-3 py-1 text-xs font-semibold bg-amber-100 dark:bg-amber-500/20 hover:bg-amber-200 dark:hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 rounded-lg border border-amber-300 dark:border-amber-500/40 transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm disabled:opacity-50"
                         title="Resolve all pending review items as Out of Scope / Legal clauses to unblock baseline approval"
                       >
-                        <CheckCheck className="w-3.5 h-3.5 text-amber-300" />
+                        <CheckCheck className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300" />
                         {resolvingAll ? "Resolving..." : "Exclude All as Legal Terms"}
                       </button>
                     )}
-                    <span className="px-3 py-1 text-xs font-semibold bg-amber-500/20 text-amber-300 rounded-full border border-amber-500/40">
+                    <span className="px-3 py-1 text-xs font-semibold bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 rounded-full border border-amber-300 dark:border-amber-500/40">
                       {pendingReviewItems.length} Pending
                     </span>
                   </div>
@@ -262,18 +265,18 @@ export const BaselineScopeItems: React.FC<BaselineScopeItemsProps> = ({
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2 mb-2">
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30">
                               {item.candidate_id || `item_${idx}`}
                             </span>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-400">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400">
                               PENDING_REVIEW
                             </span>
                           </div>
                           <h4 className="font-bold text-sm text-text-primary mb-2">
                             {item.name || item.scope_item_normalized}
                           </h4>
-                          <div className="p-2.5 bg-amber-500/5 border border-amber-500/20 rounded-lg text-xs text-amber-200/90 mb-3 italic">
-                            <span className="font-bold not-italic text-[10px] block uppercase text-amber-400 mb-0.5">Review Reason</span>
+                          <div className="p-2.5 bg-amber-50 dark:bg-amber-500/5 border border-amber-200 dark:border-amber-500/20 rounded-lg text-xs text-amber-900 dark:text-amber-200/90 mb-3 italic">
+                            <span className="font-bold not-italic text-[10px] block uppercase text-amber-700 dark:text-amber-400 mb-0.5">Review Reason</span>
                             {item.review_reason || item.description || "Contractual ambiguity requires EM/Legal clarification"}
                           </div>
                           {item.source_quotation && (
@@ -292,21 +295,23 @@ export const BaselineScopeItems: React.FC<BaselineScopeItemsProps> = ({
                             <div className="mt-3 pt-2.5 border-t border-amber-500/20 flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-1.5">
                                 <button
+                                  type="button"
                                   onClick={() => handleResolveItem(itemId, "EXCLUDE")}
                                   disabled={isBusy}
-                                  className="px-2.5 py-1 text-[11px] font-semibold rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                  className="px-2.5 py-1 text-[11px] font-semibold rounded bg-amber-100 dark:bg-amber-500/20 hover:bg-amber-200 dark:hover:bg-amber-500/30 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
                                   title="Exclude from project build scope (classified as legal clause / out of scope)"
                                 >
-                                  <XCircle className="w-3 h-3 text-amber-400" />
+                                  <XCircle className="w-3 h-3 text-amber-700 dark:text-amber-400" />
                                   Exclude (Legal)
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={() => handleResolveItem(itemId, "ACCEPT")}
                                   disabled={isBusy}
-                                  className="px-2.5 py-1 text-[11px] font-semibold rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                  className="px-2.5 py-1 text-[11px] font-semibold rounded bg-emerald-100 dark:bg-emerald-500/20 hover:bg-emerald-200 dark:hover:bg-emerald-500/30 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
                                   title="Accept as active in-scope deliverable"
                                 >
-                                  <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
                                   Accept (In Scope)
                                 </button>
                               </div>
@@ -328,79 +333,6 @@ export const BaselineScopeItems: React.FC<BaselineScopeItemsProps> = ({
               </div>
             )}
 
-            {/* Contextual Contract Records & Governance Obligations Collapsible Section */}
-            {(contextualRecords.length > 0 || governanceObligations.length > 0) && (
-              <div className="mb-10 bg-bg-card/20 border border-border-subtle rounded-2xl p-6 shadow-lg backdrop-blur-md">
-                <div 
-                  className="flex items-center justify-between cursor-pointer select-none"
-                  onClick={() => setShowContextualSection(!showContextualSection)}
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="p-2 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400">
-                      <FileText className="w-5 h-5" />
-                    </span>
-                    <div>
-                      <h3 className="text-lg font-bold text-text-primary tracking-tight">
-                        Governance Obligations & Contextual Contract Records
-                      </h3>
-                      <p className="text-xs text-text-muted mt-0.5">
-                        Steering committee cadences, member rosters, and non-capacity contractual clauses.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="px-3 py-1 text-xs font-semibold bg-blue-500/10 text-blue-400 rounded-full border border-blue-500/20">
-                      {governanceObligations.length} Governance + {contextualRecords.length} Contextual
-                    </span>
-                    <button className="text-xs text-text-muted hover:text-text-primary p-1">
-                      {showContextualSection ? "Collapse ▲" : "Expand ▼"}
-                    </button>
-                  </div>
-                </div>
-
-                {showContextualSection && (
-                  <div className="mt-6 pt-6 border-t border-border-subtle grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {/* Governance Column */}
-                    <div>
-                      <h4 className="font-bold text-sm text-text-primary mb-3 flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
-                        Governance Obligations ({governanceObligations.length})
-                      </h4>
-                      <div className="space-y-2.5 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
-                        {governanceObligations.map((g: any, idx: number) => (
-                          <div key={idx} className="p-3 bg-bg-hover/60 border border-border-subtle rounded-xl text-xs">
-                            <div className="flex justify-between items-start mb-1">
-                              <span className="font-bold text-text-primary">{g.name}</span>
-                              <span className="text-[10px] text-text-muted font-mono">{g.candidate_id}</span>
-                            </div>
-                            <p className="text-text-muted text-[11px] line-clamp-2">{g.description || g.source_quotation}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Contextual Column */}
-                    <div>
-                      <h4 className="font-bold text-sm text-text-primary mb-3 flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-cyan-500"></span>
-                        Contextual Contract Clauses ({contextualRecords.length})
-                      </h4>
-                      <div className="space-y-2.5 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
-                        {contextualRecords.map((c: any, idx: number) => (
-                          <div key={idx} className="p-3 bg-bg-hover/60 border border-border-subtle rounded-xl text-xs">
-                            <div className="flex justify-between items-start mb-1">
-                              <span className="font-bold text-text-primary">{c.name}</span>
-                              <span className="text-[10px] text-text-muted font-mono">{c.candidate_id}</span>
-                            </div>
-                            <p className="text-text-muted text-[11px] line-clamp-2">{c.description || c.source_quotation}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-10">
               {/* Left Column - In Scope */}
               <div className="flex flex-col bg-bg-card/30 backdrop-blur-md rounded-2xl p-6 border border-border-subtle/80 shadow-2xl">
@@ -434,7 +366,7 @@ export const BaselineScopeItems: React.FC<BaselineScopeItemsProps> = ({
                       >
                         <div>
                           <div className="flex justify-between items-start gap-2 mb-2">
-                            <h4 className="font-bold text-lg text-text-primary group-hover:text-emerald-300 transition-colors flex items-center gap-2">
+                            <h4 className="font-bold text-lg text-text-primary group-hover:text-emerald-600 dark:group-hover:text-emerald-300 transition-colors flex items-center gap-2">
                               {item.scope_item_normalized || item.name}
                               {item.completion_status === "COMPLETED" && (
                                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800/30">
@@ -709,6 +641,212 @@ export const BaselineScopeItems: React.FC<BaselineScopeItemsProps> = ({
                 )}
               </div>
             </div>
+
+            {/* Secondary Audit Drawer: Contract Governance & Background Context (Collapsed by default below actionable scope) */}
+            {(contextualRecords.length > 0 || governanceObligations.length > 0) && (() => {
+              const q = contextSearch.trim().toLowerCase();
+              const matchesQuery = (rec: any) => {
+                if (!q) return true;
+                const text = `${rec.name || ""} ${rec.description || ""} ${rec.source_quotation || ""} ${rec.source_locator || ""}`.toLowerCase();
+                return text.includes(q);
+              };
+              const filteredGov = governanceObligations.filter(matchesQuery);
+              const filteredCtx = contextualRecords.filter(matchesQuery);
+
+              return (
+                <div className="mb-10 bg-bg-card/20 border border-border-subtle rounded-2xl p-5 shadow-md backdrop-blur-md">
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"
+                    onClick={() => setShowContextualSection(!showContextualSection)}
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="p-2 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400">
+                        <FileText className="w-4 h-4" />
+                      </span>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-bold text-text-primary tracking-tight">
+                            Contract Reference & Governance Archive
+                          </h3>
+                          <span className="px-2 py-0.5 text-[10px] font-medium bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-text-muted rounded-full border border-border-subtle">
+                            Non-Effort Audit Ledger
+                          </span>
+                        </div>
+                        <p className="text-xs text-text-muted mt-0.5">
+                          Non-billable governance rules, rosters, and background clauses preserved for contract audit traceability.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5">
+                      <span className="px-2.5 py-1 text-[11px] font-semibold bg-indigo-100 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 rounded-full border border-indigo-200 dark:border-indigo-500/20">
+                        {governanceObligations.length} Governance
+                      </span>
+                      <span className="px-2.5 py-1 text-[11px] font-semibold bg-cyan-100 dark:bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 rounded-full border border-cyan-200 dark:border-cyan-500/20">
+                        {contextualRecords.length} Context
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-text-muted hover:text-text-primary px-2 py-1 rounded-lg bg-slate-100 dark:bg-white/5 border border-border-subtle">
+                        {showContextualSection ? (
+                          <>
+                            Hide <ChevronUp className="w-3.5 h-3.5" />
+                          </>
+                        ) : (
+                          <>
+                            Inspect <ChevronDown className="w-3.5 h-3.5" />
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  </div>
+
+                  {showContextualSection && (
+                    <div className="mt-5 pt-5 border-t border-border-subtle space-y-4">
+                      {/* Search & Category Filter Controls */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setContextTab("ALL")}
+                            className={`px-3 py-1 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                              contextTab === "ALL"
+                                ? "bg-[#FF5A14] text-white border-[#FF5A14]"
+                                : "bg-slate-100 dark:bg-white/5 text-text-muted hover:text-text-primary border-border-subtle"
+                            }`}
+                          >
+                            All ({filteredGov.length + filteredCtx.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setContextTab("GOVERNANCE")}
+                            className={`px-3 py-1 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                              contextTab === "GOVERNANCE"
+                                ? "bg-indigo-600 text-white border-indigo-500"
+                                : "bg-slate-100 dark:bg-white/5 text-text-muted hover:text-text-primary border-border-subtle"
+                            }`}
+                          >
+                            Governance ({filteredGov.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setContextTab("CONTEXTUAL")}
+                            className={`px-3 py-1 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                              contextTab === "CONTEXTUAL"
+                                ? "bg-cyan-600 text-white border-cyan-500"
+                                : "bg-slate-100 dark:bg-white/5 text-text-muted hover:text-text-primary border-border-subtle"
+                            }`}
+                          >
+                            Contextual Clauses ({filteredCtx.length})
+                          </button>
+                        </div>
+
+                        <div className="relative w-full sm:w-72">
+                          <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="text"
+                            value={contextSearch}
+                            onChange={(e) => setContextSearch(e.target.value)}
+                            placeholder="Search clauses or committee rules..."
+                            className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-slate-50 dark:bg-white/5 border border-border-subtle text-xs text-text-primary focus:outline-none focus:border-[#FF5A14]"
+                          />
+                          {contextSearch && (
+                            <button
+                              onClick={() => setContextSearch("")}
+                              className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div
+                        className={`grid grid-cols-1 ${
+                          contextTab === "ALL" ? "md:grid-cols-2" : ""
+                        } gap-5`}
+                      >
+                        {(contextTab === "ALL" || contextTab === "GOVERNANCE") && (
+                          <div>
+                            <h4 className="font-bold text-xs uppercase tracking-wider text-text-secondary mb-3 flex items-center gap-2">
+                              <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
+                              Governance Obligations ({filteredGov.length})
+                            </h4>
+                            {filteredGov.length === 0 ? (
+                              <p className="text-xs text-text-muted italic py-6 text-center border border-dashed border-border-subtle rounded-xl">
+                                No governance obligations match your search.
+                              </p>
+                            ) : (
+                              <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-2 custom-scrollbar">
+                                {filteredGov.map((g: any, idx: number) => (
+                                  <div
+                                    key={g.candidate_id || g.id || idx}
+                                    className="p-3 bg-bg-hover/50 border border-border-subtle rounded-xl text-xs space-y-1"
+                                  >
+                                    <div className="flex justify-between items-start gap-2">
+                                      <span className="font-semibold text-text-primary">
+                                        {g.name}
+                                      </span>
+                                      {g.source_locator && (
+                                        <span className="text-[10px] text-text-muted font-mono shrink-0">
+                                          {g.source_locator}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {(g.description || g.source_quotation) && (
+                                      <p className="text-text-muted text-[11px] leading-relaxed">
+                                        {g.description || g.source_quotation}
+                                      </p>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {(contextTab === "ALL" || contextTab === "CONTEXTUAL") && (
+                          <div>
+                            <h4 className="font-bold text-xs uppercase tracking-wider text-text-secondary mb-3 flex items-center gap-2">
+                              <span className="w-2 h-2 rounded-full bg-cyan-500"></span>
+                              Contextual Contract Clauses ({filteredCtx.length})
+                            </h4>
+                            {filteredCtx.length === 0 ? (
+                              <p className="text-xs text-text-muted italic py-6 text-center border border-dashed border-border-subtle rounded-xl">
+                                No contextual clauses match your search.
+                              </p>
+                            ) : (
+                              <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-2 custom-scrollbar">
+                                {filteredCtx.map((c: any, idx: number) => (
+                                  <div
+                                    key={c.candidate_id || c.id || idx}
+                                    className="p-3 bg-bg-hover/50 border border-border-subtle rounded-xl text-xs space-y-1"
+                                  >
+                                    <div className="flex justify-between items-start gap-2">
+                                      <span className="font-semibold text-text-primary">
+                                        {c.name}
+                                      </span>
+                                      {c.source_locator && (
+                                        <span className="text-[10px] text-text-muted font-mono shrink-0">
+                                          {c.source_locator}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {(c.description || c.source_quotation) && (
+                                      <p className="text-text-muted text-[11px] leading-relaxed">
+                                        {c.description || c.source_quotation}
+                                      </p>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
     </>
   );
 };

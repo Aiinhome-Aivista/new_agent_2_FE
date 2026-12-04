@@ -29,6 +29,7 @@ import {
   Trash2,
   X,
   AlertTriangle,
+  ShieldAlert,
   AlertCircle,
   Circle,
   Calendar,
@@ -173,6 +174,7 @@ export const BaselineReviewPage: React.FC = () => {
           if (finalRes.data?.success && finalRes.data?.data) {
             setFinalArtifact(finalRes.data.data);
           }
+          setBaselineMainView("SCOPE_TIMELINE");
           showNotification("Baseline data updated!", "success");
         } catch (err) {
           console.error("Failed to refresh baseline:", err);
@@ -205,13 +207,6 @@ export const BaselineReviewPage: React.FC = () => {
       }
       if (finalRes.data?.success && finalRes.data?.data) {
         setFinalArtifact(finalRes.data.data);
-        const hasDbItems = baselineRes.data?.data && (
-          (baselineRes.data.data.scope_items && baselineRes.data.data.scope_items.length > 0) ||
-          (baselineRes.data.data.deliverables && baselineRes.data.data.deliverables.length > 0)
-        );
-        if (!hasDbItems) {
-          setBaselineMainView("STEP10_ANALYSIS");
-        }
       }
     } catch (error) {
       console.error(
@@ -249,10 +244,18 @@ export const BaselineReviewPage: React.FC = () => {
     setNotification({ message, type });
   };
 
-  const [baselineMainView, setBaselineMainView] = useState<"SCOPE_TIMELINE" | "STEP10_ANALYSIS">("SCOPE_TIMELINE");
+  const [baselineMainView, setBaselineMainView] = useState<
+    "SCOPE_TIMELINE" | "SCHEDULE_CAPACITY" | "DEPENDENCIES_RISKS"
+  >("SCOPE_TIMELINE");
   const [selectedDeliverableId, setSelectedDeliverableId] = useState<
-    number | null
+    number | string | null
   >(null);
+  const hasAutoSelectedDeliverableRef = useRef(false);
+
+  useEffect(() => {
+    hasAutoSelectedDeliverableRef.current = false;
+    setSelectedDeliverableId(null);
+  }, [id]);
 
   const milestoneMap = React.useMemo(() => {
     const map = new Map();
@@ -394,7 +397,7 @@ export const BaselineReviewPage: React.FC = () => {
       if (!b.deadline) return -1;
       return new Date(a.deadline).getTime() - new Date(b.deadline).getTime();
     });
-  }, [baseline]);
+  }, [baseline, finalArtifact]);
 
   // Recurring groups for summary badge
   const recurringGroups = React.useMemo(() => {
@@ -404,8 +407,13 @@ export const BaselineReviewPage: React.FC = () => {
   }, [baseline]);
 
   useEffect(() => {
-    if (timelineItems.length > 0 && selectedDeliverableId === null) {
-      setSelectedDeliverableId(timelineItems[0].id);
+    if (
+      !hasAutoSelectedDeliverableRef.current &&
+      timelineItems.length > 0 &&
+      selectedDeliverableId === null
+    ) {
+      hasAutoSelectedDeliverableRef.current = true;
+      setSelectedDeliverableId(timelineItems[0].id ?? timelineItems[0].candidate_id ?? 0);
     }
   }, [timelineItems, selectedDeliverableId]);
 
@@ -459,17 +467,21 @@ export const BaselineReviewPage: React.FC = () => {
   }, [timelineItems]);
 
   const activeIndex =
-    timelineItems.findIndex((d: any) => d.id === selectedDeliverableId) ?? -1;
+    timelineItems.findIndex(
+      (d: any, idx: number) => (d.id ?? d.candidate_id ?? idx) === selectedDeliverableId,
+    ) ?? -1;
 
   const handlePrev = () => {
     if (timelineItems.length > 0 && activeIndex > 0) {
-      setSelectedDeliverableId(timelineItems[activeIndex - 1].id);
+      const prev = timelineItems[activeIndex - 1];
+      setSelectedDeliverableId(prev.id ?? prev.candidate_id ?? activeIndex - 1);
     }
   };
 
   const handleNext = () => {
     if (timelineItems.length > 0 && activeIndex < timelineItems.length - 1) {
-      setSelectedDeliverableId(timelineItems[activeIndex + 1].id);
+      const next = timelineItems[activeIndex + 1];
+      setSelectedDeliverableId(next.id ?? next.candidate_id ?? activeIndex + 1);
     }
   };
 
@@ -1186,7 +1198,7 @@ export const BaselineReviewPage: React.FC = () => {
                     console.error("Failed to refresh baseline after cancel:", e);
                   }
                 }}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 text-xs font-bold transition-all shadow-sm cursor-pointer ml-1"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-300 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 hover:text-rose-800 dark:hover:text-rose-300 text-xs font-bold transition-all shadow-sm cursor-pointer ml-1"
                 title="Stop extraction process and clean up draft data"
               >
                 <Square className="w-3.5 h-3.5 fill-rose-500/30" />
@@ -1205,13 +1217,13 @@ export const BaselineReviewPage: React.FC = () => {
         </div>
 
         {isFailed && errorText && (
-          <div className="mb-8 p-4 bg-rose-950/20 border border-rose-500/30 rounded-2xl flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-rose-500 dark:text-rose-400 flex-shrink-0 mt-0.5" />
+          <div className="mb-8 p-4 bg-rose-50 dark:bg-rose-950/20 border border-rose-300 dark:border-rose-500/30 rounded-2xl flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 flex-shrink-0 mt-0.5" />
             <div>
-              <h4 className="text-sm font-bold text-rose-600 dark:text-rose-300">
+              <h4 className="text-sm font-bold text-rose-700 dark:text-rose-300">
                 Extraction Pipeline Error
               </h4>
-              <p className="text-xs text-rose-200/80 mt-1 font-mono break-all">
+              <p className="text-xs text-rose-700/80 dark:text-rose-200/80 mt-1 font-mono break-all">
                 {errorText}
               </p>
             </div>
@@ -1468,61 +1480,111 @@ export const BaselineReviewPage: React.FC = () => {
                   projectId={id!}
                   conflict={hitlConflict}
                   onResolved={async () => {
-                    // Reload baseline data after resolution
-                    try {
-                      const [baselineRes, projectRes, finalRes] = await Promise.all([
-                        apiClient.get(API_ENDPOINTS.BASELINE.LIST(id!)).catch(() => ({ data: { success: false } })),
-                        apiClient.get(API_ENDPOINTS.PROJECTS.DETAIL(id!)).catch(() => ({ data: { success: false } })),
-                        apiClient.get(API_ENDPOINTS.BASELINE.FINAL_BASELINE(id!)).catch(() => ({ data: { success: false } })),
-                      ]);
-                      if (baselineRes.data?.success) setBaseline(baselineRes.data.data);
-                      if (projectRes.data?.success) setProject(projectRes.data.data);
-                      if (finalRes.data?.success) setFinalArtifact(finalRes.data.data);
-                      showNotification("Timeline conflict resolved — baseline is now ready for approval.", "success");
-                    } catch {/* silent */}
+                    await fetchData();
+                    setBaselineMainView("SCOPE_TIMELINE");
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                    showNotification("Timeline conflict resolved — switched to Scope & Timeline for review.", "success");
                   }}
                 />
               </div>
             )}
 
-            {/* View Switcher Tabs: Scope & Timeline vs Step 10 Analysis */}
-            <div className="flex items-center gap-3 mb-6">
-              <button
-                onClick={() => setBaselineMainView("SCOPE_TIMELINE")}
-                className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl transition-all ${
-                  baselineMainView === "SCOPE_TIMELINE"
-                    ? "bg-accent text-white shadow-sm"
-                    : "bg-surface/60 hover:bg-surface text-text-muted hover:text-text-primary border border-border-subtle"
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                Baseline Scope & Timeline
-              </button>
-              <button
-                onClick={() => setBaselineMainView("STEP10_ANALYSIS")}
-                className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl transition-all ${
-                  baselineMainView === "STEP10_ANALYSIS"
-                    ? "bg-accent text-white shadow-sm"
-                    : "bg-surface/60 hover:bg-surface text-text-muted hover:text-text-primary border border-border-subtle"
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                Analysis & Readiness
-              </button>
-            </div>
+            {/* Primary Workspace Tabs: Non-overlapping Agentic Review Views */}
+            {(() => {
+              const overrunCount = (finalArtifact?.work_items || []).filter((w: any) => {
+                if (w?.schedule_status === "OVERRUN") return true;
+                const d = w?.user_override_date || w?.predicted_deadline || w?.deadline || "";
+                const cEnd = finalArtifact?.contract?.contract_end_date || "";
+                return /^\d{4}-\d{2}-\d{2}/.test(d) && /^\d{4}-\d{2}-\d{2}/.test(cEnd) && d.slice(0, 10) > cEnd.slice(0, 10);
+              }).length;
+              const prereqCount = finalArtifact?.customer_dependencies?.length || 0;
 
-            {baselineMainView === "STEP10_ANALYSIS" ? (
+              return (
+                <div className="flex flex-wrap items-center gap-2.5 mb-6">
+                  <button
+                    type="button"
+                    onClick={() => setBaselineMainView("SCOPE_TIMELINE")}
+                    className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+                      baselineMainView === "SCOPE_TIMELINE"
+                        ? "bg-[#FF5A14] hover:bg-[#e84f0e] text-white shadow-sm shadow-[#FF5A14]/25 border border-[#FF5A14]"
+                        : "bg-bg-card hover:bg-bg-hover text-text-primary border border-border-subtle shadow-xs"
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>Scope & Timeline</span>
+                    {inScopeItems.length > 0 && (
+                      <span
+                        className={`px-1.5 py-0.5 text-[10px] rounded-full font-mono ${
+                          baselineMainView === "SCOPE_TIMELINE"
+                            ? "bg-white/25 text-white"
+                            : "bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-gray-200"
+                        }`}
+                      >
+                        {inScopeItems.length}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setBaselineMainView("SCHEDULE_CAPACITY")}
+                    className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+                      baselineMainView === "SCHEDULE_CAPACITY"
+                        ? "bg-[#FF5A14] hover:bg-[#e84f0e] text-white shadow-sm shadow-[#FF5A14]/25 border border-[#FF5A14]"
+                        : "bg-bg-card hover:bg-bg-hover text-text-primary border border-border-subtle shadow-xs"
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Schedule & Capacity</span>
+                    {overrunCount > 0 && (
+                      <span
+                        className={`px-1.5 py-0.5 text-[10px] rounded-full font-semibold ${
+                          baselineMainView === "SCHEDULE_CAPACITY"
+                            ? "bg-white/25 text-white"
+                            : "bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30"
+                        }`}
+                      >
+                        {overrunCount} Overrun
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setBaselineMainView("DEPENDENCIES_RISKS")}
+                    className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+                      baselineMainView === "DEPENDENCIES_RISKS"
+                        ? "bg-[#FF5A14] hover:bg-[#e84f0e] text-white shadow-sm shadow-[#FF5A14]/25 border border-[#FF5A14]"
+                        : "bg-bg-card hover:bg-bg-hover text-text-primary border border-border-subtle shadow-xs"
+                    }`}
+                  >
+                    <ShieldAlert className="w-3.5 h-3.5" />
+                    <span>Dependencies & Risks</span>
+                    {prereqCount > 0 && (
+                      <span
+                        className={`px-1.5 py-0.5 text-[10px] rounded-full font-mono ${
+                          baselineMainView === "DEPENDENCIES_RISKS"
+                            ? "bg-white/25 text-white"
+                            : "bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-gray-200"
+                        }`}
+                      >
+                        {prereqCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              );
+            })()}
+
+            {baselineMainView === "SCHEDULE_CAPACITY" || baselineMainView === "DEPENDENCIES_RISKS" ? (
               <Step10AnalysisView
                 projectId={id!}
                 documentId={activeDocId || (documents && (documents.find((d: any) => d.document_type === 'EL')?.id || documents[0]?.id))}
-                onPersistSuccess={() => {
-                  apiClient.get(API_ENDPOINTS.BASELINE.LIST(id!)).then((res) => {
-                    if (res.data?.success) setBaseline(res.data.data);
-                  });
-                  apiClient.get(API_ENDPOINTS.BASELINE.VERSIONS(id!)).then((res) => {
-                    if (res.data?.success) setVersions(res.data.data);
-                  });
-                }}
+                sectionMode={baselineMainView === "DEPENDENCIES_RISKS" ? "RISKS" : "PLANNER"}
+                baselineStatus={baseline?.status}
+                teamDevelopers={project?.developers || project?.team_size || 5}
+                utilisationRate={0.8}
+                onPersistSuccess={fetchData}
               />
             ) : (
               <>
@@ -1550,6 +1612,8 @@ export const BaselineReviewPage: React.FC = () => {
               handleUpdateCompletionStatus={handleUpdateCompletionStatus}
               handleRescheduleDeadline={handleRescheduleDeadline}
               formatDate={formatDate}
+              teamDevelopers={project?.developers || project?.team_size || 5}
+              utilisationRate={0.8}
             />
 
             <BaselineScopeItems
@@ -1690,7 +1754,7 @@ export const BaselineReviewPage: React.FC = () => {
                                       No in-scope items.
                                     </p>
                                   ) : (
-                                    <div className="space-y-3">
+                                    <div className="space-y-3 max-h-[460px] overflow-y-auto pr-2 custom-scrollbar">
                                       {inScope.map((item: any) => (
                                         <div
                                           key={item.id}
@@ -1767,7 +1831,7 @@ export const BaselineReviewPage: React.FC = () => {
                                         No out-of-scope items.
                                       </p>
                                     ) : (
-                                      <div className="space-y-3">
+                                      <div className="space-y-3 max-h-[460px] overflow-y-auto pr-2 custom-scrollbar">
                                         {outOfScope.map((item: any) => (
                                           <div
                                             key={item.id}
@@ -1830,7 +1894,7 @@ export const BaselineReviewPage: React.FC = () => {
                                       <h4 className="text-sm font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider mb-4 border-b border-border-subtle pb-2">
                                         Uncertain ({uncertain.length})
                                       </h4>
-                                      <div className="space-y-3">
+                                      <div className="space-y-3 max-h-[460px] overflow-y-auto pr-2 custom-scrollbar">
                                         {uncertain.map((item: any) => (
                                           <div
                                             key={item.id}

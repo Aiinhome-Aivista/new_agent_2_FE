@@ -1,5 +1,5 @@
 import { GanttSwimlaneTimeline } from "./GanttSwimlaneTimeline";
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import {
   Calendar,
   ChevronDown,
@@ -33,8 +33,8 @@ import {
 export interface BaselineTimelineProps {
   timelineItems: any[];
   recurringGroups: any[];
-  selectedDeliverableId: number | null;
-  setSelectedDeliverableId: (id: number | null) => void;
+  selectedDeliverableId: number | string | null;
+  setSelectedDeliverableId: (id: number | string | null) => void;
   activeIndex: number;
   handlePrev: () => void;
   handleNext: () => void;
@@ -50,6 +50,8 @@ export interface BaselineTimelineProps {
   ) => Promise<void> | void;
   handleRescheduleDeadline: (id: number, date: string) => void;
   formatDate: (dateStr: string | null | undefined) => string;
+  teamDevelopers?: number;
+  utilisationRate?: number;
 }
 
 export const BaselineTimeline: React.FC<BaselineTimelineProps> = ({
@@ -68,6 +70,8 @@ export const BaselineTimeline: React.FC<BaselineTimelineProps> = ({
   handleUpdateCompletionStatus,
   handleRescheduleDeadline,
   formatDate,
+  teamDevelopers = 5,
+  utilisationRate = 0.8,
 }) => {
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
@@ -77,6 +81,19 @@ export const BaselineTimeline: React.FC<BaselineTimelineProps> = ({
   const [activeTab, setActiveTab] = useState<"DETAILS" | "ATTACHMENTS" | "ACTIVITY">("DETAILS");
   const [showFullTimeline, setShowFullTimeline] = useState<boolean>(false);
   const [sortAscending, setSortAscending] = useState<boolean>(true);
+  const fullTimelineRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (showFullTimeline) {
+      const raf = requestAnimationFrame(() => {
+        fullTimelineRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [showFullTimeline]);
 
   const [completionModal, setCompletionModal] = useState<{
     isOpen: boolean;
@@ -163,6 +180,7 @@ export const BaselineTimeline: React.FC<BaselineTimelineProps> = ({
 
       return {
         ...item,
+        _selectKey: item.id ?? item.candidate_id ?? idx,
         _dateMs: dateMs,
         _dateObj: dateObj,
         _idx: idx,
@@ -217,13 +235,18 @@ export const BaselineTimeline: React.FC<BaselineTimelineProps> = ({
     });
   }, [parsedItems, statusFilter, sortAscending]);
 
-  // Active / Selected Deliverable
+  // Active / Selected Deliverable (null when user closes the side panel)
   const selectedItem = useMemo(() => {
-    if (!timelineItems || timelineItems.length === 0) return null;
+    if (
+      !timelineItems ||
+      timelineItems.length === 0 ||
+      selectedDeliverableId === null ||
+      selectedDeliverableId === undefined
+    ) {
+      return null;
+    }
     return (
-      parsedItems.find((d) => d.id === selectedDeliverableId) ||
-      parsedItems[0] ||
-      null
+      parsedItems.find((d) => d._selectKey === selectedDeliverableId) || null
     );
   }, [parsedItems, selectedDeliverableId, timelineItems]);
 
@@ -402,12 +425,12 @@ export const BaselineTimeline: React.FC<BaselineTimelineProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-6">
-            {/* ── LEFT COLUMN: Vertical Timeline Track (7 cols) ── */}
-            <div className="lg:col-span-7 xl:col-span-8 flex flex-col">
+            {/* ── LEFT COLUMN: Vertical Timeline Track ── */}
+            <div className={`${selectedItem ? "lg:col-span-7 xl:col-span-8" : "lg:col-span-12"} flex flex-col transition-all duration-200`}>
               {/* Scrollable Timeline List Container (Shorter height with custom scrollbar) */}
               <div className="max-h-[460px] overflow-y-auto pr-2.5 custom-scrollbar space-y-2.5 relative">
                 {filteredItems.map((item, idx) => {
-                  const isSelected = selectedDeliverableId === item.id;
+                  const isSelected = selectedDeliverableId === item._selectKey;
                   const isTodayAnchor = idx === todayItemIndex;
 
                   return (
@@ -492,7 +515,7 @@ export const BaselineTimeline: React.FC<BaselineTimelineProps> = ({
 
                       {/* 3. Deliverable Card */}
                       <div
-                        onClick={() => setSelectedDeliverableId(item.id)}
+                        onClick={() => setSelectedDeliverableId(item._selectKey)}
                         className={`flex-1 min-w-0 rounded-2xl p-3.5 sm:p-4 transition-all duration-200 cursor-pointer border ${
                           isSelected
                             ? isDark
@@ -546,14 +569,17 @@ export const BaselineTimeline: React.FC<BaselineTimelineProps> = ({
               {/* View Full Timeline Button */}
               <div className="pt-6 text-center">
                 <button
-                  onClick={() => setShowFullTimeline(!showFullTimeline)}
+                  type="button"
+                  onClick={() => setShowFullTimeline((prev) => !prev)}
                   className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer shadow-xs ${
-                    isDark
+                    showFullTimeline
+                      ? "bg-[#FF5A14] hover:bg-[#e84f0e] text-white border-[#FF5A14]"
+                      : isDark
                       ? "bg-white/5 hover:bg-white/10 text-gray-200 border-white/10"
                       : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
                   }`}
                 >
-                  <Calendar className="w-3.5 h-3.5 text-[#FF5A14]" />
+                  <Calendar className={`w-3.5 h-3.5 ${showFullTimeline ? "text-white" : "text-[#FF5A14]"}`} />
                   <span>{showFullTimeline ? "Hide Detailed Delivery Plan" : "View Full Timeline & Delivery Plan"}</span>
                   <ChevronDown
                     className={`w-4 h-4 transition-transform duration-200 ${
@@ -564,9 +590,9 @@ export const BaselineTimeline: React.FC<BaselineTimelineProps> = ({
               </div>
             </div>
 
-            {/* ── RIGHT COLUMN: Deliverable Details Panel (5 cols) ── */}
+            {/* ── RIGHT COLUMN: Deliverable Details Panel (5 cols, collapsible via ×) ── */}
+            {selectedItem && (
             <div className="lg:col-span-5 xl:col-span-4">
-              {selectedItem ? (
                 <div
                   className={`rounded-2xl border p-4 sm:p-5 transition-all duration-200 max-h-[460px] overflow-y-auto custom-scrollbar sticky top-6 ${
                     isDark
@@ -595,9 +621,11 @@ export const BaselineTimeline: React.FC<BaselineTimelineProps> = ({
                     <div className="flex items-center gap-2 flex-shrink-0">
                       {renderStatusBadge(selectedItem._completionStatus, "md")}
                       <button
+                        type="button"
                         onClick={() => setSelectedDeliverableId(null)}
-                        className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer"
+                        className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
                         title="Close panel"
+                        aria-label="Close deliverable details"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -820,11 +848,13 @@ export const BaselineTimeline: React.FC<BaselineTimelineProps> = ({
                             <input
                               type="date"
                               className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-slate-900 dark:text-white focus:outline-none focus:border-[#FF5A14]"
-                              value={
-                                selectedItem.deadline
-                                  ? new Date(selectedItem.deadline).toISOString().split("T")[0]
-                                  : ""
-                              }
+                              value={(() => {
+                                if (!selectedItem.deadline) return "";
+                                const parsed = new Date(selectedItem.deadline);
+                                return !isNaN(parsed.getTime())
+                                  ? parsed.toISOString().split("T")[0]
+                                  : "";
+                              })()}
                               onChange={(e) =>
                                 handleRescheduleDeadline(selectedItem.id, e.target.value)
                               }
@@ -888,33 +918,26 @@ export const BaselineTimeline: React.FC<BaselineTimelineProps> = ({
                     </div>
                   )}
                 </div>
-              ) : (
-                <div
-                  className={`rounded-2xl border p-8 text-center sticky top-6 ${
-                    isDark
-                      ? "bg-[#19191f] border-white/10"
-                      : "bg-white border-slate-200/90"
-                  }`}
-                >
-                  <Calendar className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                  <p className="text-xs text-slate-500 dark:text-gray-400">
-                    Select a deliverable from the timeline to view details, attachments, and progress.
-                  </p>
-                </div>
-              )}
             </div>
+            )}
           </div>
         )}
 
         {/* Collapsible Detailed Gantt Swimlane / Contract Work-Items & Delivery Plan (Full 12-Column Width) */}
         {showFullTimeline && (
-          <div className="mt-8 pt-8 border-t border-slate-200/80 dark:border-white/10 animate-fadeIn">
+          <div
+            ref={fullTimelineRef}
+            className="mt-8 pt-8 border-t border-slate-200/80 dark:border-white/10 scroll-mt-24"
+          >
             <GanttSwimlaneTimeline
               items={timelineItems}
               milestones={Array.from(milestoneMap.values())}
               project={project}
-              selectedId={selectedItem?.id ?? null}
+              selectedId={selectedItem ? selectedItem._selectKey : null}
               onSelect={(id) => setSelectedDeliverableId(id)}
+              onClose={() => setShowFullTimeline(false)}
+              teamDevelopers={teamDevelopers}
+              utilisationRate={utilisationRate}
               formatDate={formatDate}
             />
           </div>

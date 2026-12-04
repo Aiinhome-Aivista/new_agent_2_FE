@@ -1,15 +1,13 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import apiClient from '../api/apiClient';
 import { API_ENDPOINTS } from '../api/endpoints';
 import { PulseDotLoader } from './common/PulseDotLoader';
 import {
   Loader2,
   Send,
-  MessageSquare,
   Plus,
   Trash2,
-  Calendar,
   FileText,
   Download,
   User,
@@ -19,7 +17,6 @@ import {
   Minimize2,
   PanelLeftClose,
   PanelLeftOpen,
-  Sparkles,
   ArrowRight,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
@@ -53,33 +50,14 @@ interface ChatMessage {
 
 export const AIChatWidget: React.FC = () => {
   const location = useLocation();
-  const navigate = useNavigate();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
   const toast = useToast();
 
-  // Extract projectId from URL if present (/projects/:id/...)
-  const projectMatch = location.pathname.match(/\/projects\/(\d+)/);
+  // Extract projectId strictly from current project route (/projects/:id/...)
+  const projectMatch = location.pathname.match(/^\/projects\/(\d+)(?:\/|$)/);
   const projectIdFromUrl = projectMatch ? projectMatch[1] : null;
-
-  // Track project ID and fallback to last active project in localStorage
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(projectIdFromUrl);
-
-  useEffect(() => {
-    if (projectIdFromUrl) {
-      setActiveProjectId(projectIdFromUrl);
-      try {
-        localStorage.setItem('acse_last_project_id', projectIdFromUrl);
-      } catch {
-        // ignore
-      }
-    } else {
-      const stored = localStorage.getItem('acse_last_project_id');
-      if (stored) {
-        setActiveProjectId(stored);
-      }
-    }
-  }, [projectIdFromUrl, location.pathname]);
+  const activeProjectId = projectIdFromUrl;
 
   // Widget state
   const [isOpen, setIsOpen] = useState(false);
@@ -114,13 +92,17 @@ export const AIChatWidget: React.FC = () => {
   const inputRef = useRef<HTMLInputElement>(null);
   const prevProjectIdRef = useRef<string | null>(null);
 
-  // Auto-open if query param has ?chat=open or ?assistant=open
+  // Auto-open only on project routes if query param has ?chat=open or ?assistant=open
   useEffect(() => {
+    if (!activeProjectId) {
+      setIsOpen(false);
+      return;
+    }
     const searchParams = new URLSearchParams(location.search);
     if (searchParams.get('chat') === 'open' || searchParams.get('assistant') === 'open') {
       setIsOpen(true);
     }
-  }, [location.search]);
+  }, [location.search, activeProjectId]);
 
   // Global event listeners for external triggers
   useEffect(() => {
@@ -155,31 +137,41 @@ export const AIChatWidget: React.FC = () => {
     }
   }, [isOpen, currentSessionId]);
 
-  // Fetch project data when activeProjectId changes
+  // Fetch project data when activeProjectId changes; clear stale state when leaving project routes
   useEffect(() => {
-    if (!activeProjectId) return;
-
-    if (prevProjectIdRef.current !== activeProjectId) {
+    if (!activeProjectId) {
+      prevProjectIdRef.current = null;
+      setProject(null);
       setSessions([]);
       setMessages([]);
+      setSuggestions([]);
       setCurrentSessionId(null);
       lastFetchedSessionIdRef.current = null;
+      setQuery('');
+      return;
+    }
+
+    if (prevProjectIdRef.current !== activeProjectId) {
+      setProject(null);
+      setSessions([]);
+      setMessages([]);
+      setSuggestions([]);
+      setCurrentSessionId(null);
+      lastFetchedSessionIdRef.current = null;
+      setQuery('');
       prevProjectIdRef.current = activeProjectId;
     }
 
     fetchSessions(activeProjectId);
     fetchProjectDetails(activeProjectId);
-    if (isOpen) {
-      fetchSuggestions(activeProjectId);
-    }
-  }, [activeProjectId, isOpen]);
+  }, [activeProjectId]);
 
-  // Fetch suggestions lazily only when chat is opened
+  // Fetch suggestions lazily only when chat is opened for the active project
   useEffect(() => {
     if (isOpen && activeProjectId && suggestions.length === 0) {
       fetchSuggestions(activeProjectId);
     }
-  }, [isOpen, activeProjectId]);
+  }, [isOpen, activeProjectId, suggestions.length]);
 
   // Fetch messages when current session changes
   useEffect(() => {
@@ -207,16 +199,8 @@ export const AIChatWidget: React.FC = () => {
       if (res.data?.success) {
         setProject(res.data.data);
       }
-    } catch (err: any) {
-      if (err?.response?.status === 404 || err?.response?.status === 403) {
-        try {
-          localStorage.removeItem('lastActiveProjectId');
-        } catch {}
-        if (!projectIdFromUrl) {
-          setActiveProjectId(null);
-          setProject(null);
-        }
-      }
+    } catch {
+      // ignore unavailable project metadata
     }
   };
 
@@ -345,7 +329,7 @@ export const AIChatWidget: React.FC = () => {
   const handleSendMessage = async (textToSend?: string, overrideSessionId?: number) => {
     if (!activeProjectId) return;
     const text = (textToSend || query).trim();
-    if (!text || sendingSessionId !== null) return;
+    if (!text || sendingSessionId !== null || creatingSession) return;
 
     let targetSessionId = overrideSessionId !== undefined ? overrideSessionId : currentSessionIdRef.current;
 
@@ -685,237 +669,243 @@ export const AIChatWidget: React.FC = () => {
         {/* Main Chat Workspace */}
         <div className="flex-1 flex flex-col overflow-hidden">
           {currentSessionId === null ? (
-            /* Welcome / Zero State */
-            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center overflow-y-auto">
-              <div
-                className={`
-                  w-14 h-14 rounded-2xl flex items-center justify-center mb-4
-                  ${isDark ? 'bg-teal-500/15 border border-teal-500/30 text-teal-400' : 'bg-teal-50 border border-teal-200 text-teal-600'}
-                `}
-              >
-                <Bot className="w-7 h-7" />
-              </div>
-              <h4 className={`text-lg font-extrabold mb-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                Project AI Assistant
-              </h4>
-              <p className={`text-xs leading-relaxed max-w-[320px] mb-6 ${isDark ? 'text-gray-400' : 'text-slate-600'}`}>
-                Ask any question about contracts, baseline scope items, deliverable timelines, MOMs, or status updates.
-              </p>
-
-              <div className="w-full max-w-[340px] space-y-2">
-                <p className={`text-[10px] font-bold uppercase tracking-wider text-left ${isDark ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Try asking:
+            /* Welcome / Zero State (above persistent query input box) */
+            <div className="flex-1 overflow-y-auto px-5 py-5">
+              <div className="min-h-full flex flex-col items-center justify-center text-center">
+                <div
+                  className={`
+                    w-12 h-12 rounded-2xl flex items-center justify-center mb-3
+                    ${isDark ? 'bg-teal-500/15 border border-teal-500/30 text-teal-400' : 'bg-teal-50 border border-teal-200 text-teal-600'}
+                  `}
+                >
+                  <Bot className="w-6 h-6" />
+                </div>
+                <h4 className={`text-base font-extrabold mb-1 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                  Project AI Assistant
+                </h4>
+                <p className={`text-xs leading-relaxed max-w-[320px] mb-5 ${isDark ? 'text-gray-400' : 'text-slate-600'}`}>
+                  Ask any question about contracts, baseline scope items, deliverable timelines, MOMs, or status updates.
                 </p>
-                {suggestions.slice(0, 4).map((item, idx) => (
-                  <button
-                    key={idx}
-                    onClick={async () => {
-                      const newId = await handleCreateSession();
-                      if (newId) handleSendMessage(item, newId);
-                    }}
-                    className={`
-                      w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-medium transition-all cursor-pointer
-                      flex items-center justify-between gap-2 group
-                      ${
-                        isDark
-                          ? 'bg-[#202025] hover:bg-[#272730] border border-white/5 hover:border-teal-500/40 text-teal-200'
-                          : 'bg-teal-50/70 hover:bg-teal-100 border border-teal-200 text-teal-800 shadow-sm'
-                      }
-                    `}
-                  >
-                    <span className="line-clamp-2">{item}</span>
-                    <ArrowRight className="w-3.5 h-3.5 flex-shrink-0 text-teal-500 group-hover:translate-x-0.5 transition-transform" />
-                  </button>
-                ))}
+
+                <div className="w-full max-w-[340px] space-y-2">
+                  <p className={`text-[10px] font-bold uppercase tracking-wider text-left ${isDark ? 'text-gray-500' : 'text-slate-400'}`}>
+                    Try asking:
+                  </p>
+                  {suggestions.slice(0, 4).map((item, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={creatingSession || sendingSessionId !== null}
+                      onClick={() => handleSendMessage(item)}
+                      className={`
+                        w-full text-left px-3.5 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer disabled:opacity-50
+                        flex items-center justify-between gap-2 group
+                        ${
+                          isDark
+                            ? 'bg-[#202025] hover:bg-[#272730] border border-white/5 hover:border-teal-500/40 text-teal-200'
+                            : 'bg-teal-50/70 hover:bg-teal-100 border border-teal-200 text-teal-800 shadow-sm'
+                        }
+                      `}
+                    >
+                      <span className="line-clamp-2">{item}</span>
+                      <ArrowRight className="w-3.5 h-3.5 flex-shrink-0 text-teal-500 group-hover:translate-x-0.5 transition-transform" />
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           ) : (
-            <>
-              {/* Messages Scroll Area */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                {loadingMessages ? (
-                  <div className="flex justify-center items-center h-40">
-                    <PulseDotLoader size={30} color="var(--color-primary, #0F766E)" />
+            /* Messages Scroll Area */
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {loadingMessages ? (
+                <div className="flex justify-center items-center h-40">
+                  <PulseDotLoader size={30} color="var(--color-primary, #0F766E)" />
+                </div>
+              ) : messages.length === 0 ? (
+                <div className="text-center py-8 flex flex-col items-center space-y-3">
+                  <Bot className="w-8 h-8 text-gray-500" />
+                  <p className="text-xs text-gray-400">Ask your first question about the project scope or documents.</p>
+                  <div className="flex flex-col gap-1.5 w-full max-w-xs mt-2">
+                    {suggestions.slice(0, 3).map((item, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        disabled={creatingSession || sendingSessionId !== null}
+                        onClick={() => handleSendMessage(item)}
+                        className={`
+                          px-3 py-2 rounded-xl text-[11px] text-left font-medium transition-all cursor-pointer disabled:opacity-50
+                          ${
+                            isDark
+                              ? 'bg-white/5 hover:bg-white/10 border border-white/5 text-teal-300'
+                              : 'bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-800'
+                          }
+                        `}
+                      >
+                        {item}
+                      </button>
+                    ))}
                   </div>
-                ) : messages.length === 0 ? (
-                  <div className="text-center py-10 flex flex-col items-center space-y-3">
-                    <Bot className="w-8 h-8 text-gray-500" />
-                    <p className="text-xs text-gray-400">Ask your first question about the project scope or documents.</p>
-                    <div className="flex flex-col gap-1.5 w-full max-w-xs mt-2">
-                      {suggestions.slice(0, 3).map((item, idx) => (
-                        <button
-                          key={idx}
-                          onClick={() => handleSendMessage(item)}
+                </div>
+              ) : (
+                messages.map((msg) => {
+                  const isUser = msg.role === 'USER';
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`flex gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}
+                    >
+                      {!isUser && (
+                        <div className="w-7 h-7 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center flex-shrink-0 mt-0.5">
+                          <Bot className="w-3.5 h-3.5" />
+                        </div>
+                      )}
+
+                      <div className="max-w-[85%] space-y-1.5">
+                        <div
                           className={`
-                            px-3 py-2 rounded-xl text-[11px] text-left font-medium transition-all cursor-pointer
+                            p-3.5 rounded-2xl text-[12px] leading-relaxed
                             ${
-                              isDark
-                                ? 'bg-white/5 hover:bg-white/10 border border-white/5 text-teal-300'
-                                : 'bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-800'
+                              isUser
+                                ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white font-medium rounded-tr-sm shadow-md'
+                                : isDark
+                                ? 'bg-[#222228] border border-white/10 text-gray-200 rounded-tl-sm'
+                                : 'bg-slate-100 border border-slate-200 text-slate-800 rounded-tl-sm'
                             }
                           `}
                         >
-                          {item}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  messages.map((msg) => {
-                    const isUser = msg.role === 'USER';
-                    return (
-                      <div
-                        key={msg.id}
-                        className={`flex gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}
-                      >
-                        {!isUser && (
-                          <div className="w-7 h-7 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center flex-shrink-0 mt-0.5">
-                            <Bot className="w-3.5 h-3.5" />
+                          <div className="whitespace-pre-wrap">
+                            {formatMessageContent(msg.content)}
                           </div>
-                        )}
-
-                        <div className="max-w-[85%] space-y-1.5">
-                          <div
-                            className={`
-                              p-3.5 rounded-2xl text-[12px] leading-relaxed
-                              ${
-                                isUser
-                                  ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white font-medium rounded-tr-sm shadow-md'
-                                  : isDark
-                                  ? 'bg-[#222228] border border-white/10 text-gray-200 rounded-tl-sm'
-                                  : 'bg-slate-100 border border-slate-200 text-slate-800 rounded-tl-sm'
-                              }
-                            `}
-                          >
-                            <div className="whitespace-pre-wrap">
-                              {formatMessageContent(msg.content)}
-                            </div>
-                          </div>
-
-                          {/* Citations & Source Documents */}
-                          {!isUser && msg.citations && msg.citations.length > 0 && (
-                            <div className="pl-1 pt-1 space-y-1">
-                              <span className={`text-[9px] uppercase font-bold tracking-wider ${isDark ? 'text-cyan-400/80' : 'text-teal-700'}`}>
-                                References:
-                              </span>
-                              <div className="flex flex-wrap gap-1.5">
-                                {Array.from(
-                                  new Map(msg.citations.map((c) => [c.document_name, c])).values()
-                                ).map((cit, cidx) => (
-                                  <div
-                                    key={cidx}
-                                    className={`
-                                      inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-medium border
-                                      ${
-                                        isDark
-                                          ? 'bg-white/5 border-white/10 text-gray-300'
-                                          : 'bg-white border-slate-200 text-slate-700 shadow-sm'
-                                      }
-                                    `}
-                                  >
-                                    <FileText className="w-3 h-3 text-cyan-500" />
-                                    <span className="truncate max-w-[130px]">{cit.document_name}</span>
-                                    {cit.document_id && (
-                                      <button
-                                        onClick={() => handleDownloadDoc(cit.document_id, cit.document_name)}
-                                        className="ml-1 text-teal-500 hover:text-teal-400 transition-colors cursor-pointer"
-                                        title="Download document"
-                                      >
-                                        <Download className="w-3 h-3" />
-                                      </button>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
                         </div>
 
-                        {isUser && (
-                          <div className="w-7 h-7 rounded-xl bg-teal-500/20 text-teal-400 flex items-center justify-center flex-shrink-0 mt-0.5">
-                            <User className="w-3.5 h-3.5" />
+                        {/* Citations & Source Documents */}
+                        {!isUser && msg.citations && msg.citations.length > 0 && (
+                          <div className="pl-1 pt-1 space-y-1">
+                            <span className={`text-[9px] uppercase font-bold tracking-wider ${isDark ? 'text-cyan-400/80' : 'text-teal-700'}`}>
+                              References:
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {Array.from(
+                                new Map(msg.citations.map((c) => [c.document_name, c])).values()
+                              ).map((cit, cidx) => (
+                                <div
+                                  key={cidx}
+                                  className={`
+                                    inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-medium border
+                                    ${
+                                      isDark
+                                        ? 'bg-white/5 border-white/10 text-gray-300'
+                                        : 'bg-white border-slate-200 text-slate-700 shadow-sm'
+                                    }
+                                  `}
+                                >
+                                  <FileText className="w-3 h-3 text-cyan-500" />
+                                  <span className="truncate max-w-[130px]">{cit.document_name}</span>
+                                  {cit.document_id && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDownloadDoc(cit.document_id, cit.document_name)}
+                                      className="ml-1 text-teal-500 hover:text-teal-400 transition-colors cursor-pointer"
+                                      title="Download document"
+                                    >
+                                      <Download className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         )}
                       </div>
-                    );
-                  })
-                )}
 
-                {/* Thinking / Streaming Indicator */}
-                {sendingSessionId === currentSessionId && (
-                  <div className="flex gap-2.5 justify-start">
-                    <div className="w-7 h-7 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center flex-shrink-0 animate-pulse">
-                      <Bot className="w-3.5 h-3.5" />
+                      {isUser && (
+                        <div className="w-7 h-7 rounded-xl bg-teal-500/20 text-teal-400 flex items-center justify-center flex-shrink-0 mt-0.5">
+                          <User className="w-3.5 h-3.5" />
+                        </div>
+                      )}
                     </div>
-                    <div
-                      className={`
-                        px-4 py-3 rounded-2xl rounded-tl-sm flex items-center gap-1.5
-                        ${isDark ? 'bg-[#222228] border border-white/10' : 'bg-slate-100 border border-slate-200'}
-                      `}
-                    >
-                      <div className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce [animation-delay:-0.3s]" />
-                      <div className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce [animation-delay:-0.15s]" />
-                      <div className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce" />
-                    </div>
+                  );
+                })
+              )}
+
+              {/* Thinking / Streaming Indicator */}
+              {sendingSessionId === currentSessionId && (
+                <div className="flex gap-2.5 justify-start">
+                  <div className="w-7 h-7 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center flex-shrink-0 animate-pulse">
+                    <Bot className="w-3.5 h-3.5" />
                   </div>
-                )}
-
-                <div ref={messagesEndRef} />
-              </div>
-
-              {/* Input Area */}
-              <div
-                className={`
-                  p-3 border-t flex-shrink-0
-                  ${isDark ? 'border-white/10 bg-[#16161a]' : 'border-slate-200 bg-slate-50'}
-                `}
-              >
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    handleSendMessage();
-                  }}
-                  className={`
-                    flex items-center gap-2 rounded-xl px-3 py-1 border transition-all
-                    ${
-                      isDark
-                        ? 'bg-[#222228] border-white/10 focus-within:border-teal-500/50'
-                        : 'bg-white border-slate-200 focus-within:border-teal-500'
-                    }
-                  `}
-                >
-                  <input
-                    ref={inputRef}
-                    type="text"
-                    value={query}
-                    disabled={sendingSessionId !== null}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Ask about contracts, baseline items, MOMs..."
+                  <div
                     className={`
-                      flex-1 bg-transparent border-0 outline-none text-xs py-2 disabled:opacity-50
-                      ${isDark ? 'text-white placeholder-gray-500' : 'text-slate-800 placeholder-slate-400'}
-                    `}
-                  />
-                  <button
-                    type="submit"
-                    disabled={!query.trim() || sendingSessionId !== null}
-                    className={`
-                      px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all
-                      disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer
-                      ${
-                        isDark
-                          ? 'bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 text-black'
-                          : 'bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white'
-                      }
+                      px-4 py-3 rounded-2xl rounded-tl-sm flex items-center gap-1.5
+                      ${isDark ? 'bg-[#222228] border border-white/10' : 'bg-slate-100 border border-slate-200'}
                     `}
                   >
-                    <Send className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Send</span>
-                  </button>
-                </form>
-              </div>
-            </>
+                    <div className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce [animation-delay:-0.3s]" />
+                    <div className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce [animation-delay:-0.15s]" />
+                    <div className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce" />
+                  </div>
+                </div>
+              )}
+
+              <div ref={messagesEndRef} />
+            </div>
           )}
+
+          {/* Persistent Input Area (always visible on first open & active sessions) */}
+          <div
+            className={`
+              p-3 border-t flex-shrink-0
+              ${isDark ? 'border-white/10 bg-[#16161a]' : 'border-slate-200 bg-slate-50'}
+            `}
+          >
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSendMessage();
+              }}
+              className={`
+                flex items-center gap-2 rounded-xl px-3 py-1 border transition-all
+                ${
+                  isDark
+                    ? 'bg-[#222228] border-white/10 focus-within:border-teal-500/50'
+                    : 'bg-white border-slate-200 focus-within:border-teal-500'
+                }
+              `}
+            >
+              <input
+                ref={inputRef}
+                type="text"
+                value={query}
+                disabled={creatingSession || sendingSessionId !== null}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Ask about contracts, baseline items, MOMs..."
+                className={`
+                  flex-1 bg-transparent border-0 outline-none text-xs py-2 disabled:opacity-50
+                  ${isDark ? 'text-white placeholder-gray-500' : 'text-slate-800 placeholder-slate-400'}
+                `}
+              />
+              <button
+                type="submit"
+                disabled={!query.trim() || creatingSession || sendingSessionId !== null}
+                className={`
+                  px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all
+                  disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer
+                  ${
+                    isDark
+                      ? 'bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 text-black'
+                      : 'bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white'
+                  }
+                `}
+              >
+                {creatingSession || sendingSessionId !== null ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Send className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden sm:inline">Send</span>
+              </button>
+            </form>
+          </div>
         </div>
       </div>
     </div>

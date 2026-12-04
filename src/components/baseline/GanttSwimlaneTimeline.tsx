@@ -20,10 +20,32 @@ interface GanttSwimlaneTimelineProps {
   items: any[];
   milestones?: any[];
   project?: any;
-  selectedId: number | null;
-  onSelect: (id: number) => void;
+  selectedId: number | string | null;
+  onSelect: (id: number | string) => void;
+  onClose?: () => void;
+  teamDevelopers?: number;
+  utilisationRate?: number;
   formatDate: (dateStr: string | null | undefined) => string;
 }
+
+const safeDateMs = (raw: any): number | null => {
+  if (!raw) return null;
+  const d = new Date(raw);
+  const t = d.getTime();
+  if (!Number.isFinite(t)) return null;
+  const y = d.getUTCFullYear();
+  if (y < 1990 || y > 2100) return null;
+  return t;
+};
+
+const safeIsoDay = (ms: number): string => {
+  if (!Number.isFinite(ms)) return "";
+  try {
+    return new Date(ms).toISOString().split("T")[0];
+  } catch {
+    return "";
+  }
+};
 
 export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
   items,
@@ -31,6 +53,9 @@ export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
   project,
   selectedId,
   onSelect,
+  onClose,
+  teamDevelopers = 5,
+  utilisationRate = 0.8,
   formatDate,
 }) => {
   const { resolvedTheme } = useTheme();
@@ -43,43 +68,45 @@ export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
 
   // Dynamic Timeline Anchors
   const CONTRACT_START = useMemo(() => {
-    if (project?.start_date && !isNaN(new Date(project.start_date).getTime())) {
-      return new Date(project.start_date).getTime();
-    }
+    const pStart = safeDateMs(project?.start_date);
+    if (pStart !== null) return pStart;
     const validStarts = (items || [])
-      .map((i) => i.estimated_start_date || i.predicted_start_date || i.start_date)
-      .filter(Boolean)
-      .map((d) => new Date(d).getTime())
-      .filter((t) => !isNaN(t));
+      .map((i) => safeDateMs(i.estimated_start_date || i.predicted_start_date || i.start_date || i.deadline))
+      .filter((t): t is number => t !== null);
     if (validStarts.length > 0) return Math.min(...validStarts);
-    return new Date("2027-01-22").getTime();
+    return Date.now();
   }, [project?.start_date, items]);
 
   const CONTRACT_END = useMemo(() => {
-    if (project?.end_date && !isNaN(new Date(project.end_date).getTime())) {
-      return new Date(project.end_date).getTime();
-    }
+    const pEnd = safeDateMs(project?.end_date);
+    if (pEnd !== null && pEnd > CONTRACT_START) return pEnd;
     const validEnds = (items || [])
-      .map((i) => i.deadline || i.estimated_deadline || i.predicted_deadline)
-      .filter(Boolean)
-      .map((d) => new Date(d).getTime())
-      .filter((t) => !isNaN(t));
-    if (validEnds.length > 0) return Math.max(...validEnds);
+      .map((i) => safeDateMs(i.deadline || i.estimated_deadline || i.predicted_deadline))
+      .filter((t): t is number => t !== null);
+    if (validEnds.length > 0) {
+      return Math.max(CONTRACT_START + 14 * 86400000, ...validEnds);
+    }
     return CONTRACT_START + 98 * 86400000;
   }, [project?.end_date, items, CONTRACT_START]);
 
   const SUPPORT_END = useMemo(() => {
+    const explicitSupport = safeDateMs(project?.production_support_end_date);
+    if (explicitSupport !== null && explicitSupport > CONTRACT_END) {
+      return explicitSupport;
+    }
     return CONTRACT_END + 92 * 86400000;
-  }, [CONTRACT_END]);
+  }, [CONTRACT_END, project?.production_support_end_date]);
+
+  const contractStartIso = useMemo(() => safeIsoDay(CONTRACT_START), [CONTRACT_START]);
 
   // Normalize item dates and modules
   const processedItems = useMemo(() => {
-    return items.map((item, idx) => {
+    return (items || []).map((item, idx) => {
       const rawStart =
         item.estimated_start_date ||
         item.predicted_start_date ||
         item.start_date ||
-        new Date(CONTRACT_START).toISOString().split("T")[0];
+        contractStartIso;
       const rawDeadline =
         item.deadline ||
         item.estimated_deadline ||
@@ -87,15 +114,18 @@ export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
         item.deadline_normalized ||
         item.deadline_text;
 
-      let startMs = new Date(rawStart).getTime();
-      if (isNaN(startMs)) startMs = CONTRACT_START;
+      const parsedStart = safeDateMs(rawStart);
+      const startMs = parsedStart !== null ? parsedStart : CONTRACT_START;
 
-      let deadlineMs = rawDeadline ? new Date(rawDeadline).getTime() : startMs + 14 * 86400000;
-      if (isNaN(deadlineMs)) deadlineMs = startMs + 14 * 86400000;
+      const parsedDeadline = safeDateMs(rawDeadline);
+      const deadlineMs =
+        parsedDeadline !== null
+          ? Math.max(startMs + 86400000, parsedDeadline)
+          : startMs + 14 * 86400000;
 
-      const name = item.name || item.item_name || `Item ${idx + 1}`;
+      const name = String(item.name || item.scope_item_normalized || item.item_name || `Item ${idx + 1}`);
       const nameLower = name.toLowerCase();
-      const descLower = (item.description || "").toLowerCase();
+      const descLower = String(item.description || "").toLowerCase();
 
       // Dynamic Module grouping with intelligent fallback
       let moduleName = item.module || item.system_module || item.functional_area || item.section_name;
@@ -131,7 +161,7 @@ export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
 
       return {
         ...item,
-        _id: item.id || idx,
+        _id: item._selectKey ?? item.id ?? item.candidate_id ?? idx,
         _name: name,
         _startMs: startMs,
         _deadlineMs: deadlineMs,
@@ -141,7 +171,7 @@ export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
         _isContractConfirmed: isContractConfirmed,
       };
     });
-  }, [items, CONTRACT_START, CONTRACT_END]);
+  }, [items, CONTRACT_START, CONTRACT_END, contractStartIso]);
 
   // Dynamic modules list for dropdown filter
   const availableModules = useMemo(() => {
@@ -183,24 +213,30 @@ export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
 
   // Overall timeline bounds
   const minMs = CONTRACT_START - 7 * 86400000;
-  const maxMs = SUPPORT_END + 7 * 86400000;
-  const totalRange = maxMs - minMs;
+  const maxMs = Math.max(SUPPORT_END, CONTRACT_START + 30 * 86400000) + 7 * 86400000;
+  const totalRange = Math.max(86400000, maxMs - minMs);
 
   const toPct = (ms: number) => {
+    if (!Number.isFinite(ms)) return 0;
     return Math.max(0, Math.min(100, ((ms - minMs) / totalRange) * 100));
   };
 
   const contractEndPct = toPct(CONTRACT_END);
   const supportEndPct = toPct(SUPPORT_END);
 
-  // Month header markers
+  // Month header markers (bounded to avoid infinite loops on outlier dates)
   const months = useMemo(() => {
     const list: { name: string; pct: number }[] = [];
+    if (!Number.isFinite(minMs) || !Number.isFinite(maxMs) || minMs > maxMs) {
+      return list;
+    }
     const cur = new Date(minMs);
     cur.setDate(1);
     cur.setHours(0, 0, 0, 0);
     const end = new Date(maxMs);
-    while (cur <= end) {
+    let guard = 0;
+    while (cur <= end && guard < 60) {
+      guard += 1;
       const ms = cur.getTime();
       if (ms >= minMs && ms <= maxMs) {
         list.push({
@@ -211,7 +247,7 @@ export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
       cur.setMonth(cur.getMonth() + 1);
     }
     return list;
-  }, [minMs, maxMs]);
+  }, [minMs, maxMs, totalRange]);
 
   const totalOverruns = processedItems.filter((i) => i._isOverrun).length;
   const totalConfirmed = processedItems.filter((i) => i._isContractConfirmed).length;
@@ -247,7 +283,7 @@ export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-gray-400 mt-1">
-              Parallel team allocation (5 Devs @ 70% capacity) • Solid: Contract Confirmed • Dashed: AI Predicted
+              Parallel team allocation ({teamDevelopers} Devs @ {Math.round(utilisationRate * 100)}% capacity) • Solid: Contract Confirmed • Dashed: AI Predicted
             </p>
           </div>
         </div>
@@ -314,6 +350,7 @@ export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
               <span>Swimlane Gantt</span>
             </button>
             <button
+              type="button"
               onClick={() => setViewMode("TABLE")}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 viewMode === "TABLE"
@@ -325,6 +362,18 @@ export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
               <span>Item Table</span>
             </button>
           </div>
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-xl border border-slate-200 dark:border-white/10 text-slate-500 hover:text-slate-800 dark:text-gray-400 dark:hover:text-white bg-slate-50 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              title="Hide detailed delivery plan"
+              aria-label="Hide detailed delivery plan"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -408,7 +457,7 @@ export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
                   style={{ left: `${contractEndPct}%` }}
                 >
                   <span className="absolute top-0 -translate-x-1/2 -translate-y-full bg-rose-500 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-xs whitespace-nowrap">
-                    Contract Validity ({formatDate(new Date(CONTRACT_END).toISOString().split("T")[0])})
+                    Contract Validity ({formatDate(safeIsoDay(CONTRACT_END))})
                   </span>
                 </div>
 
@@ -418,7 +467,7 @@ export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
                   style={{ left: `${supportEndPct}%` }}
                 >
                   <span className="absolute top-0 -translate-x-1/2 -translate-y-full bg-sky-500 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-xs whitespace-nowrap">
-                    Support End ({formatDate(new Date(SUPPORT_END).toISOString().split("T")[0])})
+                    Support End ({formatDate(safeIsoDay(SUPPORT_END))})
                   </span>
                 </div>
 
@@ -587,7 +636,7 @@ export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
                           </span>
                         </td>
                         <td className="py-3 px-4 text-slate-500 dark:text-gray-400">
-                          {formatDate(item.estimated_start_date || "2027-01-22")}
+                          {formatDate(item.estimated_start_date || item.predicted_start_date || contractStartIso)}
                         </td>
                         <td className="py-3 px-4 font-medium text-slate-900 dark:text-white">
                           {formatDate(item.deadline || item.estimated_deadline)}
@@ -668,7 +717,7 @@ export const GanttSwimlaneTimeline: React.FC<GanttSwimlaneTimelineProps> = ({
 
         <div className="flex items-center gap-2 font-medium">
           <Users className="w-3.5 h-3.5 text-[#FF5A14]" />
-          <span>Team Allocation: 5 Devs @ 70% capacity</span>
+          <span>Team Allocation: {teamDevelopers} Devs @ {Math.round(utilisationRate * 100)}% capacity</span>
         </div>
       </div>
     </div>
