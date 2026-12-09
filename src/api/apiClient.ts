@@ -24,12 +24,9 @@ export const getBaseURL = (): string => {
   }
 
   if (typeof window !== "undefined" && window.location) {
-    const { hostname, origin } = window.location;
+    const { hostname } = window.location;
     if (hostname === "localhost" || hostname === "127.0.0.1") {
       return "http://127.0.0.1:8080/api";
-    }
-    if (origin && !origin.startsWith("file://") && origin !== "null") {
-      return `${origin.replace(/\/+$/, "")}/api`;
     }
   }
 
